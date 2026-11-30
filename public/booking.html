@@ -1283,7 +1283,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
         '<div class="br-gal">' +
           (photos.length
             ? '<div class="br-gal__track">' + photos.map(function(src) {
-                return '<div class="br-gal__slide"><img src="' + esc(src) + '" alt="' + esc(b.name) + '" loading="lazy"></div>';
+                return '<div class="br-gal__slide"><img src="' + esc(thumb(src, 640)) + '" alt="' + esc(b.name) + '" loading="lazy" decoding="async"></div>';
               }).join("") + '</div>' +
               (photos.length > 1
                 ? '<div class="br-gal__count">1/' + photos.length + '</div>' +
@@ -1424,7 +1424,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
       var card = document.createElement("div"); card.className = "svc-card";
       if (idx >= 6) card.classList.add("hide", "svc-extra");
       card.innerHTML =
-        (c.img ? '<img class="svc-photo" src="' + c.img + '" alt="" />' : '<div class="svc-photo-ph">' + (ICONS[cat] || "🌿") + '</div>') +
+        (c.img ? '<img class="svc-photo" src="' + thumb(c.img, 640) + '" alt="" loading="lazy" decoding="async" />' : '<div class="svc-photo-ph">' + (ICONS[cat] || "🌿") + '</div>') +
         (c.hit ? '<span class="svc-hit">' + tr("Хіт") + '</span>' : '') +
         '<div class="svc-info"><div class="svc-name">' + tr(cat) + '</div>' +
           /* Раніше «Детальніше» відкривало головну сторінку сайту — клієнт
@@ -1531,7 +1531,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
       if (m.reviews_count > 0) meta.push(m.reviews_count + (isEn ? "+ reviews" : "+ відгуків")); // без «Новий майстер»
       var card = document.createElement("div"); card.className = "mst-card" + (m.id === wantedMasterId ? " mst-card--wanted" : "");
       card.innerHTML =
-        (m.photo ? '<img class="mst-photo" src="' + m.photo + '" alt="' + m.name + '" />' : '<div class="mst-photo-ph">👤</div>') +
+        (m.photo ? '<img class="mst-photo" src="' + thumb(m.photo, 320) + '" alt="' + m.name + '" loading="lazy" decoding="async" />' : '<div class="mst-photo-ph">👤</div>') +
         '<div class="mst-body">' +
           '<span class="mst-badge">' + tr(isTop ? "Топ Майстер" : (m.level || "Майстер")) + '</span>' +
           '<div class="mst-top"><div class="mst-name">' + m.name + '</div>' +
@@ -1795,6 +1795,11 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
     el.textContent = tr((baseMin + extrasTotalMin()) + " хв · " + money(basePrice + extrasTotalPrice()));
   }
 
+  /* Фото з тому віддаємо зменшеними (?w=): оригінали по 200–400 КБ на картку шириною кілька сотень пікселів. */
+  function thumb(u, w) {
+    return /^\/api\/(blog|master)-img\/[^?]+$/.test(u || "") ? u + "?w=" + w : u;
+  }
+
   /* image_url з бази вже абсолютний ("/assets/img/…"), а старі значення
      зберігались просто іменем файлу — підтримуємо обидва. */
   function addonImg(src) {
@@ -1853,7 +1858,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
         ? '<span class="addon-nofit">' + tr("Недостатньо вільного часу") + '</span>'
         : '<span class="ic">' + CLOCK + '</span><span>' + tr(v.min > 0 ? v.min + " хв" : "без часу") + '</span><span class="sep">|</span><span class="price">+' + tr(money(v.price)) + '</span>';
       card.innerHTML =
-        '<div class="addon-photo"' + (a.img ? ' style="background-image:url(\'' + addonImg(a.img) + '\')"' : '') + '>' + (a.img ? '' : '<span class="addon-photo-ph">🚿</span>') + '</div>' +
+        '<div class="addon-photo"' + (a.img ? ' style="background-image:url(\'' + thumb(addonImg(a.img), 320) + '\')"' : '') + '>' + (a.img ? '' : '<span class="addon-photo-ph">🚿</span>') + '</div>' +
         '<div class="addon-body">' +
           '<div class="addon-titlerow"><span class="addon-name">' + tr(a.name) + '</span>' +
             (a.badge ? '<span class="addon-badge ' + badgeCls + '">' + tr(a.badge) + '</span>' : '') +
@@ -2068,7 +2073,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
     var dateTxt = isEn6
       ? monArr[dt.getMonth()] + " " + dt.getDate() + ", " + dt.getFullYear()
       : dt.getDate() + " " + monArr[dt.getMonth()] + " " + dt.getFullYear() + " р.";
-    var avatar = state.master.photo ? '<img class="rev-avatar" src="' + state.master.photo + '" alt="" />' : '';
+    var avatar = state.master.photo ? '<img class="rev-avatar" src="' + thumb(state.master.photo, 320) + '" alt="" />' : '';
     var img = (state.service.image_url) || "";
     function row(ico, label, val) {
       return '<div class="rev-row"><span class="rev-ico">' + ico + '</span><span class="rev-label">' + tr(label) + '</span><span class="rev-sp"></span><span class="rev-val">' + val + '</span></div>';
@@ -2079,7 +2084,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
       return row(RICO.svc, "Додатково", tr(e.name) + (e.price ? ' · +' + tr(money(e.price)) : ''));
     }).join("");
     $("summary").innerHTML =
-      (img ? '<img class="rev-photo" src="' + img + '" alt="" />' : '') +
+      (img ? '<img class="rev-photo" src="' + thumb(img, 640) + '" alt="" />' : '') +
       '<div class="rev-rows">' +
         row(RICO.svc, "Послуга", tr(p.cat) + (state.service && state.service.duration_min ? " · " + tr(state.service.duration_min + " хв") : "")) +
         row(RICO.master, "Майстер", state.master.name + avatar) +

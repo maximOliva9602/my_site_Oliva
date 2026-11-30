@@ -912,11 +912,54 @@ app.post("/api/admin/upload-master-photo", requireAdmin, function (req, res) {
   fs.writeFileSync(path.join(MASTER_IMG_DIR, filename), buf);
   res.json({ ok: true, url: "/api/master-img/" + filename });
 });
+/* ---------------- Фото з тому: довгий кеш і зменшені копії ----------------
+   Загальне правило /api ставить no-store, і фото послуг/майстрів/філій
+   (6+ МБ на онлайн-записі) завантажувались заново при КОЖНОМУ відкритті.
+   Імена файлів випадкові (нове фото = нова адреса), тож кешуємо надовго.
+   ?w=320|640 — зменшена копія (ffmpeg), створюється один раз і лежить на томі;
+   якщо щось пішло не так, віддаємо оригінал. */
+const THUMB_WIDTHS = { "320": 1, "640": 1 };
+let thumbFfmpeg = null;
+try { thumbFfmpeg = require("ffmpeg-static"); } catch (_) { thumbFfmpeg = null; }
+const thumbJobs = new Map();
+function makeThumb(src, dest, w) {
+  if (thumbJobs.has(dest)) return thumbJobs.get(dest);
+  const job = new Promise(function (resolve) {
+    const tmp = dest + ".tmp.jpg";
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    require("child_process").execFile(
+      thumbFfmpeg,
+      ["-y", "-loglevel", "error", "-i", src, "-vf", "scale='min(" + w + ",iw)':-2", "-frames:v", "1", "-q:v", "4", tmp],
+      { timeout: 20000 },
+      function (err) {
+        try {
+          if (!err) { fs.renameSync(tmp, dest); return resolve(true); }
+          console.error("[thumb]", err.message);
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch (e) { console.error("[thumb]", e.message); }
+        resolve(false);
+      }
+    );
+  }).finally(function () { thumbJobs.delete(dest); });
+  thumbJobs.set(dest, job);
+  return job;
+}
+async function sendVolumeImage(dir, file, req, res) {
+  const full = path.join(dir, file);
+  if (!fs.existsSync(full)) return res.status(404).end();
+  const opts = { headers: { "Cache-Control": "public, max-age=31536000, immutable" } };
+  const w = String(req.query.w || "");
+  /* PNG/WebP з прозорістю лишаємо як є — JPEG-копія зробила б фон чорним. */
+  if (THUMB_WIDTHS[w] && thumbFfmpeg && /\.jpe?g$/i.test(file)) {
+    const dest = path.join(dir, "thumbs", w + "-" + file);
+    if (fs.existsSync(dest) || await makeThumb(full, dest, w)) return res.sendFile(dest, opts);
+  }
+  res.sendFile(full, opts);
+}
+
 app.get("/api/master-img/:file", function (req, res) {
-  var f = path.basename(req.params.file);
-  var fp = path.join(MASTER_IMG_DIR, f);
-  if (!fs.existsSync(fp)) return res.status(404).end();
-  res.sendFile(fp);
+  sendVolumeImage(MASTER_IMG_DIR, path.basename(req.params.file), req, res)
+    .catch(function (e) { console.error("[master-img]", e.message); res.status(500).end(); });
 });
 
 /* ---- Медіа головного екрану сайту (фото-заставка + відео) ----
@@ -998,10 +1041,8 @@ app.delete("/api/admin/services/:id", requireAdmin, function (req, res) {
 
 /* Роздача фото з persistent volume */
 app.get("/api/blog-img/:filename", function (req, res) {
-  var filename = path.basename(req.params.filename);
-  var filepath = path.join(IMG_DIR, filename);
-  if (!fs.existsSync(filepath)) return res.status(404).send("Not found");
-  res.sendFile(filepath);
+  sendVolumeImage(IMG_DIR, path.basename(req.params.filename), req, res)
+    .catch(function (e) { console.error("[blog-img]", e.message); res.status(500).end(); });
 });
 
 /* Маршрути сторінок */
