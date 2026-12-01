@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Абонементи на масаж у Києві | Студія Oliva</title>
+  <meta name="description" content="Абонементи на масаж зі знижкою у студії Oliva в Києві: оберіть послугу й кількість сеансів та замовте онлайн." />
+  <link rel="canonical" href="https://massage-oliva.com/abonement" />
+  <meta property="og:title" content="Абонементи на масаж — Студія Oliva, Київ" />
+  <meta property="og:url" content="https://massage-oliva.com/abonement" />
+  <link rel="icon" href="/assets/img/favicon-32.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:#141d1a; color:#d3d0c7; font-family:Inter, sans-serif; line-height:1.55; }
+    .nav { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; max-width:960px; margin:0 auto; }
+    .logo { display:flex; align-items:center; gap:10px; color:#F0E8E0; text-decoration:none; font-family:'Playfair Display', serif; font-size:1.35rem; }
+    .logo img { width:40px; height:40px; }
+    .back { color:#a8b07f; text-decoration:none; font-size:.9rem; }
+    .cover { max-width:960px; margin:0 auto; }
+    /* обкладинка показується цілком і без затемнення: на банері акції може бути свій текст */
+    .cover img { display:block; width:100%; height:auto; max-height:70vh; object-fit:contain; }
+    .cover-text { max-width:640px; margin:0 auto; padding:22px 18px 4px; }
+    h1 { font-family:'Playfair Display', serif; font-weight:500; color:#F0E8E0; font-size:clamp(1.8rem, 6vw, 2.8rem); line-height:1.15; }
+    .sub { margin-top:8px; color:#d3d0c7; white-space:pre-line; }
+    main { max-width:640px; margin:0 auto; padding:8px 18px 56px; }
+    h2 { font-family:'Playfair Display', serif; font-weight:500; color:#F0E8E0; font-size:1.25rem; margin:28px 0 12px; }
+    select, input, textarea { width:100%; background:rgba(46,61,34,.25); border:1px solid rgba(196,204,178,.2); border-radius:14px; color:#F0E8E0; padding:14px 16px; font:inherit; font-size:16px; }
+    select option, select optgroup { background:#1c2520; color:#F0E8E0; }
+    textarea { min-height:90px; resize:vertical; }
+    label { display:block; font-size:.85rem; color:#9d9f97; margin:14px 0 6px; }
+    .chips { display:flex; flex-wrap:wrap; gap:10px; }
+    .chip { border:1px solid rgba(122,145,86,.4); background:transparent; color:#d3d0c7; border-radius:50px; padding:11px 18px; font:inherit; font-size:.9rem; cursor:pointer; }
+    .chip.on { background:#51563f; border-color:#a8b07f; color:#F0E8E0; }
+    .packs { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; }
+    .pack { position:relative; text-align:left; background:rgba(12,16,10,.88); border:1px solid rgba(122,145,86,.25); border-radius:14px; padding:18px 16px; color:#d3d0c7; font:inherit; cursor:pointer; }
+    .pack.on { border-color:#a8b07f; box-shadow:0 0 0 1px #a8b07f inset; }
+    .pack b { display:block; font-family:'Playfair Display', serif; font-size:1.2rem; color:#F0E8E0; font-weight:500; }
+    .off { position:absolute; right:12px; top:12px; background:#a8b07f; color:#141d1a; font-size:.75rem; font-weight:600; border-radius:50px; padding:3px 10px; }
+    .old { display:block; margin-top:10px; color:#9d9f97; text-decoration:line-through; font-size:.9rem; }
+    .new { display:block; color:#F0E8E0; font-size:1.35rem; font-weight:600; }
+    .per { display:block; color:#9d9f97; font-size:.8rem; }
+    .btn { display:block; width:100%; margin-top:20px; background:#a8b07f; color:#141d1a; border:0; border-radius:50px; padding:16px; font:inherit; font-weight:600; cursor:pointer; }
+    .btn:disabled { opacity:.55; cursor:default; }
+    .total { margin-top:18px; color:#F0E8E0; }
+    .err { color:#e39a8a; margin-top:10px; font-size:.9rem; }
+    .box { background:rgba(28,37,32,.9); border:1px solid rgba(122,145,86,.25); border-radius:14px; padding:24px 20px; margin-top:28px; text-align:center; }
+    .note { font-size:.8rem; color:#9d9f97; margin-top:10px; text-align:center; }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <a class="logo" href="/"><img src="/assets/img/logo.png" alt="" />Oliva.</a>
+    <a class="back" href="/">← На головну</a>
+  </nav>
+  <header>
+    <div class="cover" id="cover" hidden><img id="coverImg" alt="" /></div>
+    <div class="cover-text"><h1 id="title">Абонементи на масаж</h1><p class="sub" id="subtitle"></p></div>
+  </header>
+  <main>
+    <div class="box" id="off" hidden>
+      <h2 style="margin-top:0">Незабаром</h2>
+      <p>Онлайн-замовлення абонементів ще не відкрите. Зателефонуйте нам: <a style="color:#a8b07f" href="tel:+380974340112">097 434 01 12</a></p>
+    </div>
+    <form id="form" hidden novalidate>
+      <h2>1. Послуга</h2>
+      <select id="svc"></select>
+      <div id="durWrap"><label>Тривалість</label><div class="chips" id="durs"></div></div>
+      <div id="lvlWrap"><label>Рівень майстра</label><div class="chips" id="lvls"></div></div>
+      <h2>2. Кількість сеансів</h2>
+      <div class="packs" id="packs"></div>
+      <h2>3. Ваші дані</h2>
+      <label for="name">Ім'я та прізвище</label><input id="name" maxlength="80" autocomplete="name" />
+      <label for="phone">Телефон</label><input id="phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+380" />
+      <label for="comment">Коментар</label><textarea id="comment" maxlength="500" placeholder="Побажання або промокод, якщо є…"></textarea>
+      <p class="total" id="total"></p>
+      <div class="err" id="err"></div>
+      <button class="btn" id="send" type="submit">Замовити абонемент</button>
+      <p class="note">Онлайн-оплати немає: ми зв'яжемося з вами, щоб узгодити оплату.</p>
+    </form>
+    <div class="box" id="done" hidden>
+      <h2 style="margin-top:0">Дякуємо! Замовлення прийнято</h2>
+      <p>Ми зв'яжемося з вами, щоб узгодити оплату.</p>
+    </div>
+  </main>
+  <script src="/assets/js/analytics.js?v=1"></script>
+  <script src="/assets/js/service-groups.js?v=6"></script>
+  <script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var data = null, groups = {}, order = [], st = { cat: null, dur: null, level: null, pack: null };
+    var LEVELS = ["Майстер", "Топ Майстер", "Експерт"];
+    function money(kop) { return String(Math.round(kop / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " грн"; }
+    function price(service, pack) {
+      var full = service.price * pack.sessions;
+      return { full: full, price: Math.round((full / 100) * (1 - pack.discount / 100)) * 100 };
+    }
+    function chosen() {
+      var list = ((groups[st.cat] || {})[st.dur]) || [];
+      return list.find(function (x) { return x.level === st.level; }) || list[0] || null;
+    }
+    function chips(box, values, current, label, pick) {
+      box.innerHTML = "";
+      values.forEach(function (v) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "chip" + (v === current ? " on" : ""); b.textContent = label(v);
+        b.addEventListener("click", function () { pick(v); });
+        box.appendChild(b);
+      });
+    }
+    function render() {
+      var durs = Object.keys(groups[st.cat]).map(Number).sort(function (a, b) { return a - b; });
+      if (durs.indexOf(st.dur) === -1) st.dur = durs.indexOf(60) !== -1 ? 60 : durs[0];
+      chips($("durs"), durs, st.dur, function (d) { return d + " хв"; }, function (d) { st.dur = d; render(); });
+      var levels = groups[st.cat][st.dur].map(function (x) { return x.level; })
+        .filter(function (l) { return l; })
+        .sort(function (a, b) { return LEVELS.indexOf(a) - LEVELS.indexOf(b); });
+      if (levels.indexOf(st.level) === -1) st.level = levels[0] || null;
+      $("lvlWrap").hidden = levels.length < 1;
+      chips($("lvls"), levels, st.level, function (l) { return l; }, function (l) { st.level = l; render(); });
+      var service = chosen(), box = $("packs");
+      box.innerHTML = "";
+      data.packs.forEach(function (p) {
+        var c = price(service, p), b = document.createElement("button");
+        b.type = "button"; b.className = "pack" + (st.pack === p.sessions ? " on" : "");
+        var a = p.sessions % 10, h = p.sessions % 100, word = a >= 2 && a <= 4 && (h < 12 || h > 14) ? " сеанси" : (a === 1 && h !== 11 ? " сеанс" : " сеансів");
+        b.innerHTML = "<b>" + p.sessions + word + "</b>" +
+          (p.discount ? "<span class='off'>−" + p.discount + "%</span><span class='old'>" + money(c.full) + "</span>" : "<span class='old' style='visibility:hidden'>.</span>") +
+          "<span class='new'>" + money(c.price) + "</span><span class='per'>" + money(Math.round(c.price / p.sessions)) + " за сеанс</span>";
+        b.addEventListener("click", function () { st.pack = p.sessions; render(); });
+        box.appendChild(b);
+      });
+      var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
+      $("total").textContent = pack ? "До оплати: " + money(price(service, pack).price) : "Оберіть кількість сеансів";
+    }
+    fetch("/api/public/abonement").then(function (r) { return r.json(); }).then(function (j) {
+      data = j;
+      $("title").textContent = j.title; $("subtitle").textContent = j.subtitle || "";
+      if (j.cover) { $("coverImg").src = j.cover; $("cover").hidden = false; }
+      if (!j.enabled || !j.services.length) { $("off").hidden = false; return; }
+      var SG = window.OlivaServiceGroups;
+      j.services.forEach(function (s) {
+        var p = SG.parseName(s.name), dur = p.dur || s.duration_min;
+        if (!groups[p.cat]) { groups[p.cat] = {}; order.push(p.cat); }
+        (groups[p.cat][dur] = groups[p.cat][dur] || []).push({ id: s.id, price: s.price, level: p.level });
+      });
+      order.forEach(function (cat) { var o = document.createElement("option"); o.value = cat; o.textContent = cat; $("svc").appendChild(o); });
+      st.cat = order.find(function (c) { return /загальн\S*[- ]оздоровч/i.test(c); }) || order[0];
+      $("svc").value = st.cat;
+      st.pack = (j.packs[1] || j.packs[0]).sessions;
+      $("form").hidden = false;
+      render();
+    }).catch(function () { $("off").hidden = false; });
+    $("svc").addEventListener("change", function () { st.cat = this.value; render(); });
+    $("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = $("name").value.trim(), phone = $("phone").value.trim(), service = chosen();
+      if (!name) { $("err").textContent = "Вкажіть ім'я"; return; }
+      if (phone.replace(/\D/g, "").length < 9) { $("err").textContent = "Вкажіть номер телефону"; return; }
+      if (!service || !st.pack) { $("err").textContent = "Оберіть послугу й кількість сеансів"; return; }
+      $("err").textContent = ""; $("send").disabled = true;
+      var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
+      fetch("/api/abonement-order", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, phone: phone, service_id: service.id, sessions: st.pack, comment: $("comment").value.trim() }) })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (!res.ok) throw new Error("fail");
+          if (window.olivaTrack) window.olivaTrack("abonement_success", { value: price(service, pack).price / 100, currency: "UAH" });
+          $("form").hidden = true; $("done").hidden = false; window.scrollTo(0, 0);
+        })
+        .catch(function () { $("send").disabled = false; $("err").textContent = "Не вдалося надіслати. Зателефонуйте нам: 097 434 01 12"; });
+    });
+  })();
+  </script>
+</body>
+</html>

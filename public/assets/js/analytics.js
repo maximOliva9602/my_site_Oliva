@@ -211,6 +211,7 @@
   var PIXEL_EVENT = {
     booking_success: 'Schedule',
     certificate_success: 'Lead',
+    abonement_success: 'Lead',
     callback_success: 'Lead',
     office_request_success: 'Lead',
     phone_click: 'Contact',
@@ -218,11 +219,11 @@
   };
   // Події, до яких додаємо джерело трафіку
   var WITH_SOURCE = {
-    booking_success: 1, certificate_success: 1, callback_success: 1, office_request_success: 1,
+    booking_success: 1, certificate_success: 1, abonement_success: 1, callback_success: 1, office_request_success: 1,
     phone_click: 1, messenger_click: 1
   };
   var PIXEL_NAME = {
-    booking_success: 'booking', certificate_success: 'gift_certificate', callback_success: 'callback',
+    booking_success: 'booking', certificate_success: 'gift_certificate', abonement_success: 'abonement', callback_success: 'callback',
     office_request_success: 'office_request', phone_click: 'phone', messenger_click: 'messenger'
   };
 

@@ -4928,10 +4928,130 @@
      ВКЛАДКА «АБОНЕМЕНТИ» (власник): усі абонементи, хто оформив, залишок,
      сума, відпрацьовано / ще відпрацювати (пропорційно: ціна × використано / всього)
      ============================================================ */
+  /* Налаштування сторінки /abonement: увімкнути, обкладинка (напр. під Чорну пʼятницю
+     чи свята), тексти й знижки за пакетами */
+  function abonPageCard() {
+    var wrap = document.createElement("details");
+    wrap.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;";
+    var sum = document.createElement("summary"); sum.style.cssText = "cursor:pointer;font-weight:600;"; sum.textContent = "🌐 Сторінка онлайн-замовлення";
+    wrap.appendChild(sum);
+    var body = el("div"); body.style.marginTop = "10px"; wrap.appendChild(body);
+    body.innerHTML =
+      '<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="abOn" style="width:auto;"> Приймати замовлення (сторінка й кнопка на головній)</label>' +
+      '<div class="sub" style="margin:6px 0;">Адреса: <a href="/abonement" target="_blank" rel="noopener">massage-oliva.com/abonement</a></div>' +
+      '<label>Заголовок</label><input type="text" id="abTitle" maxlength="120">' +
+      '<label>Підзаголовок / умови акції</label><textarea id="abSub" maxlength="300" style="min-height:60px;"></textarea>' +
+      '<label>Обкладинка</label><div id="abCoverBox"></div>' +
+      '<input type="file" id="abFile" accept="image/*">' +
+      '<label>Пакети та знижки</label><div id="abPacks"></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="abAdd">+ Пакет</button>' +
+      '<div class="err" id="abErr"></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="abSave" style="margin-top:10px;">Зберегти</button>';
+    function q(id) { return body.querySelector("#" + id); }
+    [].forEach.call(body.querySelectorAll("label"), function(l) { if (!l.querySelector("input")) l.style.cssText = "display:block;margin:12px 0 5px;"; });
+    [].forEach.call(body.querySelectorAll("#abTitle, #abSub, #abFile"), function(x) { x.style.display = "block"; x.style.width = "100%"; });
+    var cover = "";
+    function showCover() {
+      var box = q("abCoverBox"); box.innerHTML = "";
+      if (!cover) { box.appendChild(el("div", "sub", "Без обкладинки")); return; }
+      var img = document.createElement("img"); img.src = cover; img.style.cssText = "max-width:100%;max-height:160px;border-radius:8px;display:block;margin-bottom:6px;";
+      var del = el("button", "btn btn-sm btn-ghost", "Прибрати обкладинку"); del.type = "button";
+      del.addEventListener("click", function() { cover = ""; showCover(); });
+      box.appendChild(img); box.appendChild(del);
+    }
+    function packRow(n, d) {
+      var row = el("div"); row.className = "abRow"; row.style.cssText = "display:flex;gap:6px;align-items:center;margin-bottom:6px;";
+      row.innerHTML = '<input type="number" class="abN" min="2" max="50" style="width:80px;"> сеансів, знижка <input type="number" class="abD" min="0" max="70" style="width:80px;"> %';
+      row.querySelector(".abN").value = n; row.querySelector(".abD").value = d;
+      var x = el("button", "btn btn-sm btn-ghost", "✕"); x.type = "button";
+      x.addEventListener("click", function() { row.remove(); }); row.appendChild(x);
+      q("abPacks").appendChild(row);
+    }
+    api("GET", "/api/crm/abon-settings").then(function(res) {
+      var v = (res.j && res.j.settings) || {};
+      q("abOn").checked = !!v.enabled; q("abTitle").value = v.title || ""; q("abSub").value = v.subtitle || "";
+      cover = v.cover || ""; showCover();
+      (v.packs || []).forEach(function(p) { packRow(p.sessions, p.discount); });
+    });
+    q("abAdd").addEventListener("click", function() { packRow(10, 10); });
+    q("abFile").addEventListener("change", function() {
+      var file = this.files[0]; if (!file) return;
+      q("abErr").textContent = "Завантаження обкладинки…";
+      var reader = new FileReader();
+      reader.onload = function() {
+        var img = new Image();
+        img.onload = function() {
+          /* зменшуємо до 1600px, щоб сторінка вантажилась швидко */
+          var k = Math.min(1, 1600 / img.width), cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          api("POST", "/api/admin/upload-image", { dataUrl: cv.toDataURL("image/jpeg", 0.85), ext: "jpg" }).then(function(r) {
+            if (r.j && r.j.ok) { cover = r.j.url; showCover(); q("abErr").textContent = "Обкладинку завантажено. Натисніть «Зберегти»."; }
+            else q("abErr").textContent = "Не вдалося завантажити фото";
+          });
+        };
+        img.onerror = function() { q("abErr").textContent = "Це не схоже на фото"; };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    q("abSave").addEventListener("click", function() {
+      var packs = [].map.call(body.querySelectorAll(".abRow"), function(r) {
+        return { sessions: Number(r.querySelector(".abN").value), discount: Number(r.querySelector(".abD").value) };
+      });
+      api("PUT", "/api/crm/abon-settings", { enabled: q("abOn").checked, title: q("abTitle").value, subtitle: q("abSub").value, cover: cover, packs: packs }).then(function(res) {
+        q("abErr").textContent = res.j && res.j.ok ? "Збережено ✓" : "Перевірте пакети: від 2 до 50 сеансів, знижка 0–70%.";
+      });
+    });
+    return wrap;
+  }
+
+  /* Замовлення абонементів із сайту */
+  function abonOrdersCard() {
+    var wrap = document.createElement("details");
+    wrap.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;";
+    var sum = document.createElement("summary"); sum.style.cssText = "cursor:pointer;font-weight:600;"; sum.textContent = "🛒 Замовлення з сайту";
+    wrap.appendChild(sum);
+    var box = el("div"); box.style.marginTop = "8px"; wrap.appendChild(box);
+    var LABEL = { "new": "Нове", done: "Оформлено", cancelled: "Скасовано" };
+    function load() {
+      api("GET", "/api/crm/abon-orders").then(function(res) {
+        var list = (res.j && res.j.orders) || [];
+        var fresh = list.filter(function(o) { return o.status === "new"; }).length;
+        sum.textContent = "🛒 Замовлення з сайту" + (fresh ? " · нових: " + fresh : "");
+        if (fresh) wrap.open = true;
+        box.innerHTML = "";
+        if (!list.length) { box.appendChild(el("div", "sub", "Замовлень ще немає")); return; }
+        list.forEach(function(o) {
+          var item = el("div", "item"), info = el("div"); info.style.flex = "1";
+          info.appendChild(el("div", "t", o.name + " · " + o.phone));
+          info.appendChild(el("div", "sub", o.service_name));
+          info.appendChild(el("div", "sub", o.sessions + " сеансів · " + money(o.price) + (o.discount ? " (−" + o.discount + "%)" : "") + " · " + ddmm(ymdLocal(o.created_at)) + " · " + LABEL[o.status]));
+          if (o.comment) info.appendChild(el("div", "sub", "💬 " + o.comment));
+          item.appendChild(info);
+          if (o.status === "new") {
+            var acts = el("div", "acts");
+            [["done", "Оформлено"], ["cancelled", "Скасувати"]].forEach(function(a) {
+              var b = el("button", "btn btn-sm btn-ghost", a[1]);
+              b.addEventListener("click", function() { api("PATCH", "/api/crm/abon-orders/" + o.id, { status: a[0] }).then(load); });
+              acts.appendChild(b);
+            });
+            item.appendChild(acts);
+          }
+          box.appendChild(item);
+        });
+      });
+    }
+    load();
+    return wrap;
+  }
+
   function renderSubscriptionsTab() {
     var main = $("main"); main.innerHTML = "";
     var bar = el("div", "bar"); bar.appendChild(el("h2", null, "Абонементи"));
     main.appendChild(bar);
+    main.appendChild(abonOrdersCard());
+    main.appendChild(abonPageCard());
 
     var cards = el("div"); cards.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;";
     main.appendChild(cards);

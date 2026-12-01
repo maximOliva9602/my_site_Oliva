@@ -67,6 +67,14 @@ router.get("/branches", function (req, res) {
   res.json({ ok: true, enabled: enabled && branches.length > 1, branches: branches });
 });
 
+/* Сторінка абонементів: налаштування й послуги */
+router.get("/abonement", function (req, res) {
+  const ab = require("./abonements");
+  const st = ab.read();
+  res.json({ ok: true, enabled: st.enabled, title: st.title, subtitle: st.subtitle, cover: st.cover, packs: st.packs,
+    services: ab.services().map(function (s) { return { id: s.id, name: s.name, duration_min: s.duration_min, price: s.price, image_url: s.image_url }; }) });
+});
+
 /* Рейтинг Google для головної (лише заповнені студії) */
 router.get("/google-rating", function (req, res) {
   res.json({ ok: true, studios: require("./google-rating").publicList() });

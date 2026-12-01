@@ -279,6 +279,7 @@
       <a href="/booking.html" class="btn btn-primary btn-pulse" onclick="openBookingDrawer(event)"><span data-i18n="hero.cta1">Записатися онлайн</span> →</a>
       <a href="#services" class="btn btn-outline" data-i18n="hero.cta2">Переглянути послуги</a>
       <a href="/certificate" class="btn btn-cert btn-pulse">🎁 Подарунковий сертифікат</a>
+      <a href="/abonement" class="btn btn-cert" id="heroAbon" style="display:none">🎟 Абонементи зі знижкою</a>
     </div>
   </div>
 
@@ -290,6 +291,12 @@
     <div class="hero-badge-item"><a href="tel:+380974340112"><strong>097 434 01 12</strong></a></div>
   </div>
 </section>
+
+<script>
+  fetch("/api/public/abonement").then(function (r) { return r.json(); }).then(function (j) {
+    var a = document.getElementById("heroAbon"); if (a && j.enabled) a.style.display = "";
+  }).catch(function () {});
+</script>
 
 <!-- ============ РЕЙТИНГ GOOGLE (цифри з кабінету; без даних блок прихований) ============ -->
 <section id="gRating" class="g-rating" hidden></section>

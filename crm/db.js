@@ -864,6 +864,22 @@ CREATE INDEX IF NOT EXISTS idx_certificates_phone ON certificates(buyer_phone);
 CREATE INDEX IF NOT EXISTS idx_certificates_status ON certificates(status);
 `);
 
+/* Замовлення абонементів зі сторінки /abonement (без онлайн-оплати). */
+db.exec(`CREATE TABLE IF NOT EXISTS abon_orders (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  name         TEXT NOT NULL,
+  phone        TEXT NOT NULL,
+  service_id   INTEGER,
+  service_name TEXT NOT NULL,
+  sessions     INTEGER NOT NULL,
+  full_price   INTEGER NOT NULL,
+  discount     INTEGER NOT NULL DEFAULT 0,
+  price        INTEGER NOT NULL,
+  comment      TEXT,
+  status       TEXT NOT NULL DEFAULT 'new',  -- new|done|cancelled
+  created_at   INTEGER NOT NULL
+)`);
+
 /* Абонементи: хто оформив (для вкладки «Абонементи»; для старих записів невідомо). */
 try { db.exec("ALTER TABLE subscriptions ADD COLUMN created_by TEXT"); } catch (e) {}
 

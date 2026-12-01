@@ -3558,6 +3558,25 @@ const HERO_OPTIMIZED = {
   } catch (e) { console.error("[hero] міграція:", e.message); }
 })();
 
+/* Сторінка абонементів: налаштування й замовлення (власник) */
+router.get("/abon-settings", owner, function (req, res) {
+  res.json({ ok: true, settings: require("./abonements").read() });
+});
+router.put("/abon-settings", owner, function (req, res) {
+  const v = require("./abonements").save(req.body || {});
+  if (!v) return res.status(400).json({ ok: false, error: "bad value" });
+  res.json({ ok: true, settings: v });
+});
+router.get("/abon-orders", owner, function (req, res) {
+  res.json({ ok: true, orders: db.prepare("SELECT * FROM abon_orders ORDER BY (status='new') DESC, created_at DESC LIMIT 100").all() });
+});
+router.patch("/abon-orders/:id", owner, function (req, res) {
+  const status = String((req.body || {}).status || "");
+  if (["new", "done", "cancelled"].indexOf(status) === -1) return res.status(400).json({ ok: false });
+  db.prepare("UPDATE abon_orders SET status=? WHERE id=?").run(status, parseInt(req.params.id, 10));
+  res.json({ ok: true });
+});
+
 /* Рейтинг Google на головній: цифри вписує власник */
 router.get("/google-rating", owner, function (req, res) {
   res.json({ ok: true, rating: require("./google-rating").read() });

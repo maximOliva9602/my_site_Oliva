@@ -195,6 +195,7 @@ app.get("/sitemap.xml", function (req, res) {
     { p: "/uspishna", f: "monthly", pr: "0.7" },
     { p: "/blog", f: "weekly", pr: "0.6" },
   ];
+  try { if (require("./crm/abonements").read().enabled) urls.push({ p: "/abonement", f: "weekly", pr: "0.7" }); } catch (e) {}
   try {
     db.prepare("SELECT slug, date FROM blog_posts WHERE published=1 AND (service_key IS NULL OR service_key='')").all()
       .forEach(function (r) { urls.push({ p: "/blog/" + encodeURIComponent(r.slug), f: "monthly", pr: "0.6", d: r.date }); });
@@ -513,6 +514,10 @@ app.get("/google-review", function (req, res) {
 });
 app.get("/tips", function (req, res) {
   res.redirect(301, "/share?tab=tips");
+});
+
+app.get("/abonement", function (req, res) {
+  res.sendFile(path.join(__dirname, "public", "abonement.html"));
 });
 
 app.get("/certificate", function (req, res) {
@@ -1159,6 +1164,23 @@ io.on("connection", function (socket) {
     const adminUrl = `${configuredSiteUrl}/admin`;
     sendTelegram(`💬 <b>Нове повідомлення з сайту</b>\n👤 ${conv.name}\n📝 ${text}\n\n🔗 <a href="${adminUrl}">Відповісти в адмін-панелі</a>`);
   });
+});
+
+/* ---------------- Замовлення абонемента (сторінка /abonement) ---------------- */
+app.post("/api/abonement-order", async function (req, res) {
+  let r;
+  try { r = require("./crm/abonements").createOrder(req.body || {}); }
+  catch (e) { console.error("[abonement-order]", e.message); return res.status(500).json({ ok: false }); }
+  if (!r.ok) return res.status(r.code).json({ ok: false, error: r.error });
+  const o = r.order;
+  const esc = function (v) { return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  const text = "🎟 <b>Нове замовлення абонемента!</b>\n\n" +
+    "👤 <b>Клієнт:</b> " + esc(o.name) + "\n📞 <b>Телефон:</b> " + esc(o.phone) + "\n" +
+    "💆 <b>Послуга:</b> " + esc(o.service_name) + "\n🔢 <b>Сеансів:</b> " + o.sessions + "\n" +
+    "💰 <b>Сума:</b> " + (o.price / 100) + " грн" + (o.discount ? " (знижка " + o.discount + "%, без знижки " + (o.full / 100) + " грн)" : "") +
+    (o.comment ? "\n📝 <b>Коментар:</b> " + esc(o.comment) : "");
+  try { await sendTelegram(text); } catch (e) { console.error("[abonement-order] telegram:", e.message); }
+  res.json({ ok: true });
 });
 
 /* ---------------- Зворотній дзвінок ---------------- */
