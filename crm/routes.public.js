@@ -71,8 +71,9 @@ router.get("/branches", function (req, res) {
 router.get("/promo", function (req, res) {
   const scope = req.query.scope === "certificate" ? "certificate" : "abonement";
   const services = [].concat(req.query.service || []).map(String);
-  const r = require("./promos").check(req.query.code, scope, services);
-  res.json(r.ok ? { ok: true, discount: r.promo.discount, bonus: r.promo.bonus, service: r.promo.service, code: r.promo.code } : { ok: false, error: r.error });
+  const amount = req.query.amount != null && req.query.amount !== "" ? Number(req.query.amount) : null;
+  const r = require("./promos").check(req.query.code, scope, services, Number.isFinite(amount) ? amount : null);
+  res.json(r.ok ? { ok: true, discount: r.promo.discount, bonus: r.promo.bonus, service: r.promo.service, code: r.promo.code, min_sum: r.promo.min_sum } : { ok: false, error: r.error });
 });
 
 /* Сторінка абонементів: налаштування й послуги */

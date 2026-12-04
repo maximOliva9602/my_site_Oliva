@@ -879,6 +879,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS promo_codes (
   created_at INTEGER NOT NULL
 )`);
 try { db.exec("ALTER TABLE certificates ADD COLUMN promo TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE promo_codes ADD COLUMN min_sum INTEGER"); } catch (e) {} // грн, мінімальна сума замовлення
 
 /* Замовлення абонементів зі сторінки /abonement (без онлайн-оплати). */
 db.exec(`CREATE TABLE IF NOT EXISTS abon_orders (

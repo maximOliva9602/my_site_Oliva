@@ -25,10 +25,13 @@ const MSG = {
   usedup: "Промокод уже використано максимальну кількість разів",
   scope: "Цей промокод тут не діє",
   service: "Промокод діє лише для послуги «%s»",
+  minsum: "Промокод діє на замовлення від %s грн",
 };
 
-/* services — назва(и) обраної послуги. Повертає { ok, promo } або { ok:false, error }. */
-function check(code, scope, services) {
+/* services — назва(и) обраної послуги; amountKop — сума замовлення до знижки промокоду
+   (не передана — мінімальну суму не перевіряємо, але повертаємо її в promo.min_sum).
+   Повертає { ok, promo } або { ok:false, error }. */
+function check(code, scope, services, amountKop) {
   const c = normCode(code);
   if (!c) return { ok: false, error: MSG.empty };
   const p = db.prepare("SELECT * FROM promo_codes WHERE code=? AND active=1").get(c);
@@ -43,7 +46,10 @@ function check(code, scope, services) {
       return { ok: false, error: MSG.service.replace("%s", p.service) };
     }
   }
-  return { ok: true, promo: { code: p.code, discount: p.discount, bonus: p.bonus || "", service: p.service || "" } };
+  if (p.min_sum && amountKop != null && amountKop < p.min_sum * 100) {
+    return { ok: false, error: MSG.minsum.replace("%s", String(p.min_sum).replace(/\B(?=(\d{3})+(?!\d))/g, " ")) };
+  }
+  return { ok: true, promo: { code: p.code, discount: p.discount, bonus: p.bonus || "", service: p.service || "", min_sum: p.min_sum || 0 } };
 }
 
 function markUsed(code) {
@@ -68,11 +74,13 @@ function create(v) {
   if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) return { ok: false, error: "Некоректна дата" };
   const maxUses = v.max_uses === "" || v.max_uses == null ? null : Number(v.max_uses);
   if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1)) return { ok: false, error: "Ліміт: ціле число від 1" };
+  const minSum = v.min_sum === "" || v.min_sum == null ? null : Number(v.min_sum);
+  if (minSum !== null && (!Number.isInteger(minSum) || minSum < 1)) return { ok: false, error: "Мінімальна сума: ціле число грн" };
   const service = String(v.service || "").trim().slice(0, 150);
   if (db.prepare("SELECT 1 FROM promo_codes WHERE code=?").get(code)) return { ok: false, error: "Такий код уже є" };
   const info = db.prepare(
-    "INSERT INTO promo_codes (code,scope,discount,bonus,service,expires,max_uses,uses,active,created_at) VALUES (?,?,?,?,?,?,?,0,1,?)"
-  ).run(code, scope, discount, bonus || null, service || null, expires || null, maxUses, Date.now());
+    "INSERT INTO promo_codes (code,scope,discount,bonus,service,expires,max_uses,uses,active,created_at,min_sum) VALUES (?,?,?,?,?,?,?,0,1,?,?)"
+  ).run(code, scope, discount, bonus || null, service || null, expires || null, maxUses, Date.now(), minSum);
   return { ok: true, id: info.lastInsertRowid };
 }
 

@@ -577,10 +577,10 @@ app.post("/api/certificate", async function (req, res) {
   /* Промокод: знижка на послуги (без доплати за паперове оформлення) */
   var promo = null, promoLine = "";
   if (String(d.promo || "").trim()) {
-    var pc = require("./crm/promos").check(d.promo, "certificate", [service, service2]);
+    var base = (parseFloat(price) || 0) + (parseFloat(price2) || 0);
+    var pc = require("./crm/promos").check(d.promo, "certificate", [service, service2], Math.round(base * 100));
     if (!pc.ok) return res.status(400).json({ ok: false, error: "promo", message: pc.error });
     promo = pc.promo;
-    var base = (parseFloat(price) || 0) + (parseFloat(price2) || 0);
     var extra = Math.max(0, totalPriceNum - base);
     var before = totalPriceNum;
     totalPriceNum = Math.round(base * (1 - promo.discount / 100)) + extra;

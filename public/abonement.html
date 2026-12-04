@@ -139,10 +139,15 @@
         box.appendChild(b);
       });
       var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
-      $("total").textContent = pack ? "До оплати: " + money(price(service, eff(pack)).price) + (promo && promo.bonus ? " + " + promo.bonus.replace(/^\+\s*/, "") : "") : "Оберіть кількість сеансів";
+      var below = promo && pack && promo.min_sum && price(service, pack).price < promo.min_sum * 100;
+      $("total").textContent = pack ? "До оплати: " + money(price(service, eff(pack)).price) +
+        (below ? " (промокод діє від " + money(promo.min_sum * 100) + " — оберіть більший пакет)" : (promo && promo.bonus ? " + " + promo.bonus.replace(/^\+\s*/, "") : "")) : "Оберіть кількість сеансів";
     }
     /* знижка пакета з урахуванням промокоду (більша з двох) */
-    function eff(p) { return { sessions: p.sessions, discount: Math.max(p.discount, promo ? promo.discount : 0) }; }
+    function eff(p) {
+      var ok = promo && (!promo.min_sum || price(chosen(), p).price >= promo.min_sum * 100);
+      return { sessions: p.sessions, discount: Math.max(p.discount, ok ? promo.discount : 0) };
+    }
     function applyPromo(silent) {
       var code = $("promo").value.trim(), msg = $("promoMsg"), service = chosen();
       if (!code) { promo = null; msg.textContent = ""; render(); return; }
@@ -152,7 +157,8 @@
           if (r.ok) {
             promo = r;
             msg.className = "promo-msg ok";
-            msg.textContent = "Промокод застосовано" + (r.discount ? ": знижка " + r.discount + "%" : "") + (r.bonus ? " + " + r.bonus.replace(/^\+\s*/, "") : "");
+            msg.textContent = "Промокод застосовано" + (r.discount ? ": знижка " + r.discount + "%" : "") + (r.bonus ? " + " + r.bonus.replace(/^\+\s*/, "") : "") +
+              (r.min_sum ? " (на замовлення від " + money(r.min_sum * 100) + ")" : "");
           } else {
             promo = null;
             msg.className = "promo-msg bad"; msg.textContent = r.error || "Промокод не діє";
@@ -190,7 +196,7 @@
       $("err").textContent = ""; $("send").disabled = true;
       var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
       fetch("/api/abonement-order", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name, phone: phone, service_id: service.id, sessions: st.pack, comment: $("comment").value.trim(), promo: promo ? promo.code : "" }) })
+        body: JSON.stringify({ name: name, phone: phone, service_id: service.id, sessions: st.pack, comment: $("comment").value.trim(), promo: promo && !(promo.min_sum && price(service, pack).price < promo.min_sum * 100) ? promo.code : "" }) })
         .then(function (r) { return r.json(); })
         .then(function (res) {
           if (!res.ok && res.error === "promo") { promo = null; render(); $("promoMsg").className = "promo-msg bad"; $("promoMsg").textContent = res.message; throw new Error("promo"); }

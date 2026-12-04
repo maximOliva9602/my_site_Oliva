@@ -1276,7 +1276,8 @@
     var p2 = activeVariant2 ? activeVariant2.price : 0;
     var paper = (inpCertType && inpCertType.value === 'Паперовий') ? 150 : 0;
     var base = p1 + p2;
-    return { full: base + paper, total: (certPromo && certPromo.discount ? Math.round(base * (1 - certPromo.discount / 100)) : base) + paper };
+    var ok = certPromo && certPromo.discount && (!certPromo.min_sum || base >= certPromo.min_sum);
+    return { full: base + paper, total: (ok ? Math.round(base * (1 - certPromo.discount / 100)) : base) + paper, below: !!(certPromo && certPromo.min_sum && base < certPromo.min_sum) };
   }
   function applyCertPromo(silent) {
     var inp = document.getElementById('inp-promo'), msg = document.getElementById('promoMsg');
@@ -1287,7 +1288,8 @@
     fetch(q).then(function (r) { return r.json(); }).then(function (r) {
       if (r.ok) {
         certPromo = r; msg.style.color = 'var(--olive-light)';
-        msg.textContent = 'Промокод застосовано' + (r.discount ? ': знижка ' + r.discount + '%' : '') + (r.bonus ? ' + ' + r.bonus.replace(/^\+\s*/, '') : '');
+        msg.textContent = 'Промокод застосовано' + (r.discount ? ': знижка ' + r.discount + '%' : '') + (r.bonus ? ' + ' + r.bonus.replace(/^\+\s*/, '') : '') +
+          (r.min_sum ? ' (на замовлення від ' + r.min_sum.toLocaleString('uk-UA') + ' грн)' : '');
       } else {
         certPromo = null; msg.style.color = '#e39a8a'; msg.textContent = r.error || 'Промокод не діє';
       }
@@ -1308,6 +1310,11 @@
       if (p2) parts.push(p2.toLocaleString('uk-UA') + ' ' + tx('uah'));
       if (paper) parts.push(tx('paperFee'));
       totalAmount.textContent = total.toLocaleString('uk-UA') + ' ' + tx('uah');
+      var pm = document.getElementById('promoMsg');
+      if (certPromo && pm) {
+        if (promoTotal().below) { pm.style.color = '#e39a8a'; pm.textContent = 'Промокод діє на замовлення від ' + certPromo.min_sum.toLocaleString('uk-UA') + ' грн — оберіть послугу дорожче або додайте ще одну'; }
+        else { pm.style.color = 'var(--olive-light)'; pm.textContent = 'Промокод застосовано' + (certPromo.discount ? ': знижка ' + certPromo.discount + '%' : '') + (certPromo.bonus ? ' + ' + certPromo.bonus.replace(/^\+\s*/, '') : ''); }
+      }
       if (total !== promoTotal().full) totalAmount.innerHTML = '<s style="opacity:.55;font-weight:400;margin-right:8px;">' + promoTotal().full.toLocaleString('uk-UA') + '</s>' + total.toLocaleString('uk-UA') + ' ' + tx('uah');
       if (parts.length > 1) totalAmount.title = parts.join(' + ');
       totalRow.style.display = 'flex';
@@ -1685,7 +1692,7 @@
         address:   inpDelivery.value === 'Отримаю у студії' ? inpBranch.value : inpAddress.value.trim(),
         wishes:    document.getElementById('inp-wishes').value.trim(),
         totalPrice: (activeVariant ? activeVariant.price : 0) + (activeVariant2 ? activeVariant2.price : 0) + (inpCertType.value === 'Паперовий' ? 150 : 0),
-        promo: certPromo ? certPromo.code : '',
+        promo: certPromo && !promoTotal().below ? certPromo.code : '',
       })
     })
     .then(function(r){ return r.json(); })

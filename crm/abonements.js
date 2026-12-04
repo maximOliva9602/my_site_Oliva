@@ -85,7 +85,7 @@ function createOrder(d) {
   /* Промокод: знижка = більша з пакетної та промокодової, плюс бонус */
   let promo = null;
   if (String(d.promo || "").trim()) {
-    const pc = require("./promos").check(d.promo, "abonement", service.name);
+    const pc = require("./promos").check(d.promo, "abonement", service.name, priceFor(service, pack).price);
     if (!pc.ok) return { ok: false, code: 400, error: "promo", message: pc.error };
     promo = pc.promo;
   }
