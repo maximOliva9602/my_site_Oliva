@@ -82,12 +82,23 @@ function createOrder(d) {
   /* подвійне натискання / спам з одного номера */
   const recent = db.prepare("SELECT 1 FROM abon_orders WHERE phone=? AND created_at>?").get(phone, Date.now() - 30000);
   if (recent) return { ok: false, code: 429, error: "too fast" };
-  const p = priceFor(service, pack);
+  /* Промокод: знижка = більша з пакетної та промокодової, плюс бонус */
+  let promo = null;
+  if (String(d.promo || "").trim()) {
+    const pc = require("./promos").check(d.promo, "abonement", service.name);
+    if (!pc.ok) return { ok: false, code: 400, error: "promo", message: pc.error };
+    promo = pc.promo;
+  }
+  const discount = Math.max(pack.discount, promo ? promo.discount : 0);
+  const p = priceFor(service, { sessions: pack.sessions, discount: discount });
   const info = db.prepare(
-    `INSERT INTO abon_orders (name,phone,service_id,service_name,sessions,full_price,discount,price,comment,status,created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,'new',?)`
-  ).run(name, phone, service.id, service.name, pack.sessions, p.full, pack.discount, p.price, comment || null, Date.now());
-  return { ok: true, order: { id: info.lastInsertRowid, name, phone, service_name: service.name, sessions: pack.sessions, discount: pack.discount, full: p.full, price: p.price, comment } };
+    `INSERT INTO abon_orders (name,phone,service_id,service_name,sessions,full_price,discount,price,comment,status,created_at,promo,bonus)
+     VALUES (?,?,?,?,?,?,?,?,?,'new',?,?,?)`
+  ).run(name, phone, service.id, service.name, pack.sessions, p.full, discount, p.price, comment || null, Date.now(),
+        promo ? promo.code : null, promo && promo.bonus ? promo.bonus : null);
+  if (promo) require("./promos").markUsed(promo.code);
+  return { ok: true, order: { id: info.lastInsertRowid, name, phone, service_name: service.name, sessions: pack.sessions, discount: discount, full: p.full, price: p.price, comment,
+    promo: promo ? promo.code : null, bonus: promo && promo.bonus ? promo.bonus : null } };
 }
 
 module.exports = { read, save, services, priceFor, createOrder };

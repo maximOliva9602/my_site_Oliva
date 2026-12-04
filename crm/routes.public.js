@@ -67,6 +67,14 @@ router.get("/branches", function (req, res) {
   res.json({ ok: true, enabled: enabled && branches.length > 1, branches: branches });
 });
 
+/* Перевірка промокоду: scope = abonement|certificate, service — назва(и) обраної послуги */
+router.get("/promo", function (req, res) {
+  const scope = req.query.scope === "certificate" ? "certificate" : "abonement";
+  const services = [].concat(req.query.service || []).map(String);
+  const r = require("./promos").check(req.query.code, scope, services);
+  res.json(r.ok ? { ok: true, discount: r.promo.discount, bonus: r.promo.bonus, service: r.promo.service, code: r.promo.code } : { ok: false, error: r.error });
+});
+
 /* Сторінка абонементів: налаштування й послуги */
 router.get("/abonement", function (req, res) {
   const ab = require("./abonements");

@@ -864,6 +864,22 @@ CREATE INDEX IF NOT EXISTS idx_certificates_phone ON certificates(buyer_phone);
 CREATE INDEX IF NOT EXISTS idx_certificates_status ON certificates(status);
 `);
 
+/* Промокоди для онлайн-замовлень (див. crm/promos.js) */
+db.exec(`CREATE TABLE IF NOT EXISTS promo_codes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  code       TEXT NOT NULL UNIQUE,
+  scope      TEXT NOT NULL DEFAULT 'all',   -- all|abonement|certificate
+  discount   INTEGER NOT NULL DEFAULT 0,   -- %
+  bonus      TEXT,
+  service    TEXT,                         -- лише для цієї послуги (базова назва)
+  expires    TEXT,                         -- YYYY-MM-DD включно
+  max_uses   INTEGER,
+  uses       INTEGER NOT NULL DEFAULT 0,
+  active     INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+)`);
+try { db.exec("ALTER TABLE certificates ADD COLUMN promo TEXT"); } catch (e) {}
+
 /* Замовлення абонементів зі сторінки /abonement (без онлайн-оплати). */
 db.exec(`CREATE TABLE IF NOT EXISTS abon_orders (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -879,6 +895,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS abon_orders (
   status       TEXT NOT NULL DEFAULT 'new',  -- new|done|cancelled
   created_at   INTEGER NOT NULL
 )`);
+try { db.exec("ALTER TABLE abon_orders ADD COLUMN promo TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE abon_orders ADD COLUMN bonus TEXT"); } catch (e) {}
 
 /* Абонементи: хто оформив (для вкладки «Абонементи»; для старих записів невідомо). */
 try { db.exec("ALTER TABLE subscriptions ADD COLUMN created_by TEXT"); } catch (e) {}

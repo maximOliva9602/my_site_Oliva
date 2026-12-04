@@ -3558,6 +3558,23 @@ const HERO_OPTIMIZED = {
   } catch (e) { console.error("[hero] міграція:", e.message); }
 })();
 
+/* Промокоди (власник) */
+router.get("/promos", owner, function (req, res) {
+  res.json({ ok: true, promos: require("./promos").list() });
+});
+router.post("/promos", owner, function (req, res) {
+  const r = require("./promos").create(req.body || {});
+  res.status(r.ok ? 200 : 400).json(r);
+});
+router.patch("/promos/:id", owner, function (req, res) {
+  db.prepare("UPDATE promo_codes SET active=? WHERE id=?").run((req.body || {}).active ? 1 : 0, parseInt(req.params.id, 10));
+  res.json({ ok: true });
+});
+router.delete("/promos/:id", owner, function (req, res) {
+  db.prepare("DELETE FROM promo_codes WHERE id=?").run(parseInt(req.params.id, 10));
+  res.json({ ok: true });
+});
+
 /* Сторінка абонементів: налаштування й замовлення (власник) */
 router.get("/abon-settings", owner, function (req, res) {
   res.json({ ok: true, settings: require("./abonements").read() });

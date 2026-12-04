@@ -4928,6 +4928,74 @@
      ВКЛАДКА «АБОНЕМЕНТИ» (власник): усі абонементи, хто оформив, залишок,
      сума, відпрацьовано / ще відпрацювати (пропорційно: ціна × використано / всього)
      ============================================================ */
+  /* Промокоди для онлайн-замовлень абонементів і сертифікатів */
+  function promoCard() {
+    var wrap = document.createElement("details");
+    wrap.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;";
+    var sum = document.createElement("summary"); sum.style.cssText = "cursor:pointer;font-weight:600;"; sum.textContent = "🏷 Промокоди";
+    wrap.appendChild(sum);
+    var body = el("div"); body.style.marginTop = "10px"; wrap.appendChild(body);
+    var SC = { all: "Абонементи й сертифікати", abonement: "Лише абонементи", certificate: "Лише сертифікати" };
+    var listEl = el("div"); body.appendChild(listEl);
+    var form = el("div"); form.style.cssText = "border-top:1px solid var(--line);margin-top:10px;padding-top:10px;";
+    form.innerHTML =
+      '<div class="t" style="margin-bottom:6px;">Новий промокод</div>' +
+      '<label>Код (клієнт вводить його)</label><input type="text" id="pcCode" maxlength="30" placeholder="Напр. BLACKFRIDAY" style="text-transform:uppercase;">' +
+      '<label>Де діє</label><select id="pcScope"><option value="all">Абонементи й сертифікати</option><option value="abonement">Лише абонементи</option><option value="certificate">Лише сертифікати</option></select>' +
+      '<label>Знижка, %</label><input type="number" id="pcDisc" min="0" max="90" value="10">' +
+      '<label>Лише для послуги</label><select id="pcSvc"><option value="">Будь-яка послуга</option></select>' +
+      '<label>Бонус (необовʼязково)</label><input type="text" id="pcBonus" maxlength="200" placeholder="Напр. +1 паріння у фітобочці безкоштовно">' +
+      '<div class="grid2"><div><label>Діє до (включно)</label><input type="date" id="pcExp"></div><div><label>Скільки разів можна</label><input type="number" id="pcMax" min="1" placeholder="Без ліміту"></div></div>' +
+      '<div class="err" id="pcErr"></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="pcAdd" style="margin-top:8px;">Додати промокод</button>';
+    body.appendChild(form);
+    function q(id) { return form.querySelector("#" + id); }
+    [].forEach.call(form.querySelectorAll("label"), function(l) { l.style.cssText = "display:block;margin:10px 0 5px;"; });
+    [].forEach.call(form.querySelectorAll("input,select"), function(x) { x.style.width = "100%"; x.style.display = "block"; });
+    /* послуги — базові назви з прайсу (без рівня й тривалості) */
+    api("GET", "/api/public/abonement").then(function(res) {
+      var seen = {};
+      ((res.j && res.j.services) || []).forEach(function(sv) {
+        var cat = String(sv.name || "").replace(/\s*\((Топ Майстер|Майстер|Експерт)\)/g, "").replace(/\s*\(\s*\d+\s*(?:хв|год)\s*\)\s*$/, "").replace(/\s+\d+\s*хв.*$/, "").replace(/\s+\d+\s*год.*$/, "").trim();
+        if (cat && !seen[cat]) { seen[cat] = 1; var o = document.createElement("option"); o.value = cat; o.textContent = cat; q("pcSvc").appendChild(o); }
+      });
+    });
+    function load() {
+      api("GET", "/api/crm/promos").then(function(res) {
+        var list = (res.j && res.j.promos) || [];
+        sum.textContent = "🏷 Промокоди" + (list.length ? " · " + list.filter(function(p) { return p.active; }).length + " активних" : "");
+        listEl.innerHTML = "";
+        if (!list.length) { listEl.appendChild(el("div", "sub", "Промокодів ще немає")); return; }
+        list.forEach(function(p) {
+          var item = el("div", "item"), info = el("div"); info.style.flex = "1";
+          var t = el("div", "t", p.code + (p.active ? "" : " · вимкнено")); t.style.fontFamily = "monospace"; info.appendChild(t);
+          info.appendChild(el("div", "sub", SC[p.scope] + (p.discount ? " · −" + p.discount + "%" : "") + (p.service ? " · лише «" + p.service + "»" : "")));
+          if (p.bonus) info.appendChild(el("div", "sub", "🎁 " + p.bonus));
+          info.appendChild(el("div", "sub", "Використано: " + p.uses + (p.max_uses ? " з " + p.max_uses : "") + (p.expires ? " · до " + ddmm(p.expires) + "." + p.expires.slice(0, 4) : "")));
+          item.appendChild(info);
+          var acts = el("div", "acts");
+          var tg = el("button", "btn btn-sm btn-ghost", p.active ? "Вимкнути" : "Увімкнути");
+          tg.addEventListener("click", function() { api("PATCH", "/api/crm/promos/" + p.id, { active: !p.active }).then(load); });
+          var del = el("button", "btn btn-sm btn-ghost", "Видалити");
+          del.addEventListener("click", function() { if (confirm("Видалити промокод " + p.code + "?")) api("DELETE", "/api/crm/promos/" + p.id).then(load); });
+          acts.appendChild(tg); acts.appendChild(del); item.appendChild(acts);
+          listEl.appendChild(item);
+        });
+      });
+    }
+    q("pcAdd").addEventListener("click", function() {
+      q("pcAdd").disabled = true; q("pcErr").textContent = "";
+      api("POST", "/api/crm/promos", { code: q("pcCode").value, scope: q("pcScope").value, discount: q("pcDisc").value === "" ? 0 : Number(q("pcDisc").value),
+        service: q("pcSvc").value, bonus: q("pcBonus").value, expires: q("pcExp").value, max_uses: q("pcMax").value }).then(function(res) {
+        q("pcAdd").disabled = false;
+        if (res.j && res.j.ok) { q("pcCode").value = ""; q("pcBonus").value = ""; q("pcExp").value = ""; q("pcMax").value = ""; load(); }
+        else q("pcErr").textContent = (res.j && res.j.error) || "Помилка";
+      });
+    });
+    load();
+    return wrap;
+  }
+
   /* Налаштування сторінки /abonement: увімкнути, обкладинка (напр. під Чорну пʼятницю
      чи свята), тексти й знижки за пакетами */
   function abonPageCard() {
@@ -5027,6 +5095,7 @@
           info.appendChild(el("div", "t", o.name + " · " + o.phone));
           info.appendChild(el("div", "sub", o.service_name));
           info.appendChild(el("div", "sub", o.sessions + " сеансів · " + money(o.price) + (o.discount ? " (−" + o.discount + "%)" : "") + " · " + ddmm(ymdLocal(o.created_at)) + " · " + LABEL[o.status]));
+          if (o.promo) info.appendChild(el("div", "sub", "🏷 " + o.promo + (o.bonus ? " · 🎁 " + o.bonus : "")));
           if (o.comment) info.appendChild(el("div", "sub", "💬 " + o.comment));
           item.appendChild(info);
           if (o.status === "new") {
@@ -5052,6 +5121,7 @@
     main.appendChild(bar);
     main.appendChild(abonOrdersCard());
     main.appendChild(abonPageCard());
+    main.appendChild(promoCard());
 
     var cards = el("div"); cards.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;";
     main.appendChild(cards);
@@ -5247,6 +5317,7 @@
         var typeLine = [c.cert_type, c.delivery].filter(Boolean).join(" · ") + (c.address ? " — " + c.address : "");
         if (typeLine) subLines.push(typeLine);
         if (c.wishes) subLines.push("💬 " + c.wishes);
+        if (c.promo) subLines.push("🏷 Промокод: " + c.promo);
         if (c.branch) subLines.push("📍 Студія: " + c.branch);
         subLines.push("Замовлено: " + ddmm(ymdLocal(c.created_at)) + (c.created_by ? " · Створив: " + c.created_by : ""));
       } else {

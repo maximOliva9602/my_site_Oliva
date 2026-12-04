@@ -574,6 +574,19 @@ app.post("/api/certificate", async function (req, res) {
     : `💆 <b>Послуга:</b> ${service}`;
 
   var totalPriceNum = parseFloat(d.totalPrice) || parseFloat(price) || 0;
+  /* Промокод: знижка на послуги (без доплати за паперове оформлення) */
+  var promo = null, promoLine = "";
+  if (String(d.promo || "").trim()) {
+    var pc = require("./crm/promos").check(d.promo, "certificate", [service, service2]);
+    if (!pc.ok) return res.status(400).json({ ok: false, error: "promo", message: pc.error });
+    promo = pc.promo;
+    var base = (parseFloat(price) || 0) + (parseFloat(price2) || 0);
+    var extra = Math.max(0, totalPriceNum - base);
+    var before = totalPriceNum;
+    totalPriceNum = Math.round(base * (1 - promo.discount / 100)) + extra;
+    promoLine = `\n🏷 <b>Промокод:</b> ${escTg(promo.code)}` + (promo.discount ? ` (−${promo.discount}%, без знижки ${before} грн)` : "") +
+      (promo.bonus ? `\n🎁 <b>Бонус:</b> ${escTg(promo.bonus)}` : "");
+  }
   var totalPrice = `${totalPriceNum || price} грн`;
 
   /* Порядковий номер замовлення — щоб власник бачив його і в CRM
@@ -603,8 +616,8 @@ app.post("/api/certificate", async function (req, res) {
       certCode = String(next);
       db.prepare(
         `INSERT INTO certificates
-           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by)
-         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?)`
+           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by, promo)
+         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?, ?)`
       ).run(
         certCode, name, phone, recipient,
         service2 ? `${service} + ${service2}` : service,
@@ -612,8 +625,10 @@ app.post("/api/certificate", async function (req, res) {
         now, now + TWO_MONTHS_MS,
         // студія: для «Отримаю у студії» адреса = обрана студія
         (delivery === "Отримаю у студії" && address) ? address : null,
-        "Клієнт (замовлення на сайті)"
+        "Клієнт (замовлення на сайті)",
+        promo ? (promo.code + (promo.discount ? " −" + promo.discount + "%" : "") + (promo.bonus ? " · " + promo.bonus : "")) : null
       );
+      if (promo) require("./crm/promos").markUsed(promo.code);
     });
     txn();
   } catch (e) {
@@ -629,7 +644,7 @@ app.post("/api/certificate", async function (req, res) {
     serviceLine + `\n` +
     `💰 <b>Вартість:</b> ${totalPrice}\n` +
     `📄 <b>Тип:</b> ${certType}\n` +
-    deliveryLine +
+    deliveryLine + promoLine +
     (wishes ? `\n📝 <b>Побажання:</b> ${wishes}` : "");
 
   try {
@@ -1171,13 +1186,14 @@ app.post("/api/abonement-order", async function (req, res) {
   let r;
   try { r = require("./crm/abonements").createOrder(req.body || {}); }
   catch (e) { console.error("[abonement-order]", e.message); return res.status(500).json({ ok: false }); }
-  if (!r.ok) return res.status(r.code).json({ ok: false, error: r.error });
+  if (!r.ok) return res.status(r.code).json({ ok: false, error: r.error, message: r.message });
   const o = r.order;
   const esc = function (v) { return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
   const text = "🎟 <b>Нове замовлення абонемента!</b>\n\n" +
     "👤 <b>Клієнт:</b> " + esc(o.name) + "\n📞 <b>Телефон:</b> " + esc(o.phone) + "\n" +
     "💆 <b>Послуга:</b> " + esc(o.service_name) + "\n🔢 <b>Сеансів:</b> " + o.sessions + "\n" +
     "💰 <b>Сума:</b> " + (o.price / 100) + " грн" + (o.discount ? " (знижка " + o.discount + "%, без знижки " + (o.full / 100) + " грн)" : "") +
+    (o.promo ? "\n🏷 <b>Промокод:</b> " + esc(o.promo) : "") + (o.bonus ? "\n🎁 <b>Бонус:</b> " + esc(o.bonus) : "") +
     (o.comment ? "\n📝 <b>Коментар:</b> " + esc(o.comment) : "");
   try { await sendTelegram(text); } catch (e) { console.error("[abonement-order] telegram:", e.message); }
   res.json({ ok: true });

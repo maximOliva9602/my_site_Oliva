@@ -602,6 +602,16 @@
       <div class="field-error" data-i18n="cert.errBranch">Оберіть студію</div>
     </div>
 
+    <!-- ПРОМОКОД -->
+    <div class="form-group" id="fg-promo">
+      <label for="inp-promo">Промокод <span style="opacity:.6;font-weight:400;">(якщо є)</span></label>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="inp-promo" maxlength="30" autocomplete="off" style="flex:1;text-transform:uppercase;" />
+        <button type="button" id="promoBtn" class="btn btn--ghost" style="flex-shrink:0;padding:0 18px;">Застосувати</button>
+      </div>
+      <div id="promoMsg" style="font-size:.88rem;margin-top:8px;"></div>
+    </div>
+
     <!-- ПІДСУМКОВА СУМА -->
     <div class="total-price-row" id="totalRow" style="display:none">
       <span class="total-label" data-i18n="cert.totalLabel">Загальна сума:</span>
@@ -1259,17 +1269,46 @@
   var totalRow       = document.getElementById('totalRow');
   var totalAmount    = document.getElementById('totalAmount');
 
+  /* Промокод: знижка на послуги (без доплати за папір), рахує й перевіряє сервер */
+  var certPromo = null;
+  function promoTotal() {
+    var p1 = activeVariant ? activeVariant.price : 0;
+    var p2 = activeVariant2 ? activeVariant2.price : 0;
+    var paper = (inpCertType && inpCertType.value === 'Паперовий') ? 150 : 0;
+    var base = p1 + p2;
+    return { full: base + paper, total: (certPromo && certPromo.discount ? Math.round(base * (1 - certPromo.discount / 100)) : base) + paper };
+  }
+  function applyCertPromo(silent) {
+    var inp = document.getElementById('inp-promo'), msg = document.getElementById('promoMsg');
+    var code = inp.value.trim();
+    if (!code) { certPromo = null; msg.textContent = ''; updateTotal(); return; }
+    var q = '/api/public/promo?scope=certificate&code=' + encodeURIComponent(code) +
+      '&service=' + encodeURIComponent(inpService.value || '') + '&service=' + encodeURIComponent((typeof inpService2 !== 'undefined' && inpService2.value) || '');
+    fetch(q).then(function (r) { return r.json(); }).then(function (r) {
+      if (r.ok) {
+        certPromo = r; msg.style.color = 'var(--olive-light)';
+        msg.textContent = 'Промокод застосовано' + (r.discount ? ': знижка ' + r.discount + '%' : '') + (r.bonus ? ' + ' + r.bonus.replace(/^\+\s*/, '') : '');
+      } else {
+        certPromo = null; msg.style.color = '#e39a8a'; msg.textContent = r.error || 'Промокод не діє';
+      }
+      updateTotal();
+    }).catch(function () { if (!silent) { msg.style.color = '#e39a8a'; msg.textContent = 'Не вдалося перевірити промокод'; } });
+  }
+  document.getElementById('promoBtn').addEventListener('click', function () { applyCertPromo(false); });
+  document.getElementById('inp-promo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCertPromo(false); } });
+
   function updateTotal(){
     var p1 = activeVariant ? activeVariant.price : 0;
     var p2 = activeVariant2 ? activeVariant2.price : 0;
     var paper = (inpCertType && inpCertType.value === 'Паперовий') ? 150 : 0;
-    var total = p1 + p2 + paper;
+    var total = promoTotal().total;
     if (total > 0) {
       var parts = [];
       if (p1) parts.push(p1.toLocaleString('uk-UA') + ' ' + tx('uah'));
       if (p2) parts.push(p2.toLocaleString('uk-UA') + ' ' + tx('uah'));
       if (paper) parts.push(tx('paperFee'));
       totalAmount.textContent = total.toLocaleString('uk-UA') + ' ' + tx('uah');
+      if (total !== promoTotal().full) totalAmount.innerHTML = '<s style="opacity:.55;font-weight:400;margin-right:8px;">' + promoTotal().full.toLocaleString('uk-UA') + '</s>' + total.toLocaleString('uk-UA') + ' ' + tx('uah');
       if (parts.length > 1) totalAmount.title = parts.join(' + ');
       totalRow.style.display = 'flex';
     } else {
@@ -1646,6 +1685,7 @@
         address:   inpDelivery.value === 'Отримаю у студії' ? inpBranch.value : inpAddress.value.trim(),
         wishes:    document.getElementById('inp-wishes').value.trim(),
         totalPrice: (activeVariant ? activeVariant.price : 0) + (activeVariant2 ? activeVariant2.price : 0) + (inpCertType.value === 'Паперовий' ? 150 : 0),
+        promo: certPromo ? certPromo.code : '',
       })
     })
     .then(function(r){ return r.json(); })
@@ -1653,7 +1693,7 @@
       if (res.ok) {
         if (window.olivaTrack) {
           window.olivaTrack('certificate_success', {
-            value: (activeVariant ? activeVariant.price : 0) + (activeVariant2 ? activeVariant2.price : 0) + (inpCertType.value === 'Паперовий' ? 150 : 0),
+            value: promoTotal().total,
             currency: 'UAH', cert_type: inpCertType.value, delivery_method: inpDelivery.value,
             transaction_id: res.code || ('cert' + Date.now())
           });
@@ -1662,6 +1702,11 @@
         var formTitle = document.querySelector('.form-title');
         if (formTitle) formTitle.style.display = 'none';
         successState.classList.add('show');
+      }
+      else if (res && res.error === 'promo') {
+        reset(); certPromo = null; updateTotal();
+        var pm = document.getElementById('promoMsg'); pm.style.color = '#e39a8a'; pm.textContent = res.message || 'Промокод не діє';
+        pm.scrollIntoView({ block: 'center' });
       }
       else { reset(); alert('Помилка. Зателефонуйте: 097 434 01 12'); }
     })

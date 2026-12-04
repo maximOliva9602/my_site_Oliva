@@ -46,6 +46,11 @@
     .err { color:#e39a8a; margin-top:10px; font-size:.9rem; }
     .box { background:rgba(28,37,32,.9); border:1px solid rgba(122,145,86,.25); border-radius:14px; padding:24px 20px; margin-top:28px; text-align:center; }
     .note { font-size:.8rem; color:#9d9f97; margin-top:10px; text-align:center; }
+    .promo { display:flex; gap:8px; margin-top:14px; }
+    .promo input { flex:1; text-transform:uppercase; }
+    .promo button { flex-shrink:0; background:transparent; border:1px solid rgba(168,176,127,.6); color:#a8b07f; border-radius:14px; padding:0 16px; font:inherit; cursor:pointer; }
+    .promo-msg { font-size:.88rem; margin-top:8px; }
+    .promo-msg.ok { color:#a8b07f; } .promo-msg.bad { color:#e39a8a; }
     [hidden] { display:none !important; }
   </style>
 </head>
@@ -70,10 +75,12 @@
       <div id="lvlWrap"><label>Рівень майстра</label><div class="chips" id="lvls"></div></div>
       <h2>2. Кількість сеансів</h2>
       <div class="packs" id="packs"></div>
+      <div class="promo"><input id="promo" maxlength="30" placeholder="Промокод, якщо є" autocomplete="off" /><button type="button" id="promoBtn">Застосувати</button></div>
+      <div class="promo-msg" id="promoMsg"></div>
       <h2>3. Ваші дані</h2>
       <label for="name">Ім'я та прізвище</label><input id="name" maxlength="80" autocomplete="name" />
       <label for="phone">Телефон</label><input id="phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+380" />
-      <label for="comment">Коментар</label><textarea id="comment" maxlength="500" placeholder="Побажання або промокод, якщо є…"></textarea>
+      <label for="comment">Коментар</label><textarea id="comment" maxlength="500" placeholder="Побажання…"></textarea>
       <p class="total" id="total"></p>
       <div class="err" id="err"></div>
       <button class="btn" id="send" type="submit">Замовити абонемент</button>
@@ -89,7 +96,7 @@
   <script>
   (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var data = null, groups = {}, order = [], st = { cat: null, dur: null, level: null, pack: null };
+    var data = null, groups = {}, order = [], st = { cat: null, dur: null, level: null, pack: null }, promo = null;
     var LEVELS = ["Майстер", "Топ Майстер", "Експерт"];
     function money(kop) { return String(Math.round(kop / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " грн"; }
     function price(service, pack) {
@@ -112,27 +119,46 @@
     function render() {
       var durs = Object.keys(groups[st.cat]).map(Number).sort(function (a, b) { return a - b; });
       if (durs.indexOf(st.dur) === -1) st.dur = durs.indexOf(60) !== -1 ? 60 : durs[0];
-      chips($("durs"), durs, st.dur, function (d) { return d + " хв"; }, function (d) { st.dur = d; render(); });
+      chips($("durs"), durs, st.dur, function (d) { return d + " хв"; }, function (d) { st.dur = d; render(); if (promo) applyPromo(true); });
       var levels = groups[st.cat][st.dur].map(function (x) { return x.level; })
         .filter(function (l) { return l; })
         .sort(function (a, b) { return LEVELS.indexOf(a) - LEVELS.indexOf(b); });
       if (levels.indexOf(st.level) === -1) st.level = levels[0] || null;
       $("lvlWrap").hidden = levels.length < 1;
-      chips($("lvls"), levels, st.level, function (l) { return l; }, function (l) { st.level = l; render(); });
+      chips($("lvls"), levels, st.level, function (l) { return l; }, function (l) { st.level = l; render(); if (promo) applyPromo(true); });
       var service = chosen(), box = $("packs");
       box.innerHTML = "";
-      data.packs.forEach(function (p) {
-        var c = price(service, p), b = document.createElement("button");
+      data.packs.forEach(function (p0) {
+        var p = eff(p0), c = price(service, p), b = document.createElement("button");
         b.type = "button"; b.className = "pack" + (st.pack === p.sessions ? " on" : "");
         var a = p.sessions % 10, h = p.sessions % 100, word = a >= 2 && a <= 4 && (h < 12 || h > 14) ? " сеанси" : (a === 1 && h !== 11 ? " сеанс" : " сеансів");
         b.innerHTML = "<b>" + p.sessions + word + "</b>" +
           (p.discount ? "<span class='off'>−" + p.discount + "%</span><span class='old'>" + money(c.full) + "</span>" : "<span class='old' style='visibility:hidden'>.</span>") +
           "<span class='new'>" + money(c.price) + "</span><span class='per'>" + money(Math.round(c.price / p.sessions)) + " за сеанс</span>";
-        b.addEventListener("click", function () { st.pack = p.sessions; render(); });
+        b.addEventListener("click", function () { st.pack = p0.sessions; render(); });
         box.appendChild(b);
       });
       var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
-      $("total").textContent = pack ? "До оплати: " + money(price(service, pack).price) : "Оберіть кількість сеансів";
+      $("total").textContent = pack ? "До оплати: " + money(price(service, eff(pack)).price) + (promo && promo.bonus ? " + " + promo.bonus.replace(/^\+\s*/, "") : "") : "Оберіть кількість сеансів";
+    }
+    /* знижка пакета з урахуванням промокоду (більша з двох) */
+    function eff(p) { return { sessions: p.sessions, discount: Math.max(p.discount, promo ? promo.discount : 0) }; }
+    function applyPromo(silent) {
+      var code = $("promo").value.trim(), msg = $("promoMsg"), service = chosen();
+      if (!code) { promo = null; msg.textContent = ""; render(); return; }
+      fetch("/api/public/promo?scope=abonement&code=" + encodeURIComponent(code) + "&service=" + encodeURIComponent(service ? service.name : ""))
+        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          if (r.ok) {
+            promo = r;
+            msg.className = "promo-msg ok";
+            msg.textContent = "Промокод застосовано" + (r.discount ? ": знижка " + r.discount + "%" : "") + (r.bonus ? " + " + r.bonus.replace(/^\+\s*/, "") : "");
+          } else {
+            promo = null;
+            msg.className = "promo-msg bad"; msg.textContent = r.error || "Промокод не діє";
+          }
+          render();
+        }).catch(function () { if (!silent) { msg.className = "promo-msg bad"; msg.textContent = "Не вдалося перевірити промокод"; } });
     }
     fetch("/api/public/abonement").then(function (r) { return r.json(); }).then(function (j) {
       data = j;
@@ -143,7 +169,7 @@
       j.services.forEach(function (s) {
         var p = SG.parseName(s.name), dur = p.dur || s.duration_min;
         if (!groups[p.cat]) { groups[p.cat] = {}; order.push(p.cat); }
-        (groups[p.cat][dur] = groups[p.cat][dur] || []).push({ id: s.id, price: s.price, level: p.level });
+        (groups[p.cat][dur] = groups[p.cat][dur] || []).push({ id: s.id, name: s.name, price: s.price, level: p.level });
       });
       order.forEach(function (cat) { var o = document.createElement("option"); o.value = cat; o.textContent = cat; $("svc").appendChild(o); });
       st.cat = order.find(function (c) { return /загальн\S*[- ]оздоровч/i.test(c); }) || order[0];
@@ -152,7 +178,9 @@
       $("form").hidden = false;
       render();
     }).catch(function () { $("off").hidden = false; });
-    $("svc").addEventListener("change", function () { st.cat = this.value; render(); });
+    $("svc").addEventListener("change", function () { st.cat = this.value; render(); if (promo || $("promo").value.trim()) applyPromo(true); });
+    $("promoBtn").addEventListener("click", function () { applyPromo(false); });
+    $("promo").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); applyPromo(false); } });
     $("form").addEventListener("submit", function (e) {
       e.preventDefault();
       var name = $("name").value.trim(), phone = $("phone").value.trim(), service = chosen();
@@ -162,14 +190,15 @@
       $("err").textContent = ""; $("send").disabled = true;
       var pack = data.packs.find(function (p) { return p.sessions === st.pack; });
       fetch("/api/abonement-order", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name, phone: phone, service_id: service.id, sessions: st.pack, comment: $("comment").value.trim() }) })
+        body: JSON.stringify({ name: name, phone: phone, service_id: service.id, sessions: st.pack, comment: $("comment").value.trim(), promo: promo ? promo.code : "" }) })
         .then(function (r) { return r.json(); })
         .then(function (res) {
+          if (!res.ok && res.error === "promo") { promo = null; render(); $("promoMsg").className = "promo-msg bad"; $("promoMsg").textContent = res.message; throw new Error("promo"); }
           if (!res.ok) throw new Error("fail");
-          if (window.olivaTrack) window.olivaTrack("abonement_success", { value: price(service, pack).price / 100, currency: "UAH" });
+          if (window.olivaTrack) window.olivaTrack("abonement_success", { value: price(service, eff(pack)).price / 100, currency: "UAH" });
           $("form").hidden = true; $("done").hidden = false; window.scrollTo(0, 0);
         })
-        .catch(function () { $("send").disabled = false; $("err").textContent = "Не вдалося надіслати. Зателефонуйте нам: 097 434 01 12"; });
+        .catch(function (e) { $("send").disabled = false; $("err").textContent = e && e.message === "promo" ? "Промокод не діє — приберіть його або змініть послугу" : "Не вдалося надіслати. Зателефонуйте нам: 097 434 01 12"; });
     });
   })();
   </script>
