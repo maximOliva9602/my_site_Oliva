@@ -36,6 +36,14 @@ function canEditSchedule(session, masterId) {
   const m = db.prepare("SELECT can_edit_own_schedule FROM masters WHERE id=?").get(masterId);
   return !!(m && m.can_edit_own_schedule);
 }
+/* Разові перерви з розкладу: окремий дозвіл (can_set_breaks) АБО право міняти свій графік. */
+function canSetBreaks(session, masterId) {
+  if (!session) return false;
+  if (session.role === "owner") return true;
+  if (session.masterId !== masterId) return false;
+  const m = db.prepare("SELECT can_edit_own_schedule, can_set_breaks FROM masters WHERE id=?").get(masterId);
+  return !!(m && (m.can_edit_own_schedule || m.can_set_breaks));
+}
 function protectAppointmentPhone(a, sessionOrAccess) {
   if (!a) return a;
   const showFull = typeof sessionOrAccess === "boolean" ? sessionOrAccess : canSeePhones(sessionOrAccess);
@@ -1617,7 +1625,7 @@ router.put("/masters/:id", owner, function (req, res) {
   if (d.level !== undefined && MASTER_LEVELS.indexOf(clean(d.level, 50)) === -1) {
     return res.status(400).json({ ok: false, error: "bad master level" });
   }
-  db.prepare("UPDATE masters SET name=?, last_name=?, phone=?, color=?, sort_order=?, photo=?, level=?, mono_link=?, can_see_phones=?, show_on_site=?, can_edit_own_schedule=? WHERE id=?").run(
+  db.prepare("UPDATE masters SET name=?, last_name=?, phone=?, color=?, sort_order=?, photo=?, level=?, mono_link=?, can_see_phones=?, show_on_site=?, can_edit_own_schedule=?, can_set_breaks=? WHERE id=?").run(
     d.name           !== undefined ? clean(d.name, 100)      : m.name,
     d.last_name      !== undefined ? clean(d.last_name, 100) : m.last_name,
     d.phone          !== undefined ? clean(d.phone, 30)      : m.phone,
@@ -1629,6 +1637,7 @@ router.put("/masters/:id", owner, function (req, res) {
     d.can_see_phones !== undefined ? (d.can_see_phones ? 1 : 0) : (m.can_see_phones || 0),
     d.show_on_site   !== undefined ? (d.show_on_site ? 1 : 0) : (m.show_on_site != null ? m.show_on_site : 1),
     d.can_edit_own_schedule !== undefined ? (d.can_edit_own_schedule ? 1 : 0) : (m.can_edit_own_schedule || 0),
+    d.can_set_breaks !== undefined ? (d.can_set_breaks ? 1 : 0) : (m.can_set_breaks || 0),
     id
   );
   // Посада визначає прайс — міняється рівень, перерахувати список послуг.
@@ -2841,7 +2850,7 @@ router.post("/day-blocks", any, function (req, res) {
     return res.status(400).json({ ok: false });
   /* Разова перерва = зміна графіка: майстру — лише якщо власник дозволив
      («Може сам міняти графік» у профілі). Раніше цього не перевірялось. */
-  if (!canEditSchedule(req.session, masterId)) return res.status(403).json({ ok: false, error: "forbidden" });
+  if (!canSetBreaks(req.session, masterId)) return res.status(403).json({ ok: false, error: "forbidden" });
   const note = clean(b.note, 200) || null;
   const branchId = parseInt(b.branch_id, 10) || null;
   const info = db.prepare(
@@ -2854,7 +2863,7 @@ router.delete("/day-blocks/:id", any, function (req, res) {
   const id = parseInt(req.params.id, 10);
   const blk = db.prepare("SELECT id, master_id FROM day_blocks WHERE id=?").get(id);
   if (!blk) return res.status(404).json({ ok: false });
-  if (!canEditSchedule(req.session, blk.master_id)) return res.status(403).json({ ok: false, error: "forbidden" });
+  if (!canSetBreaks(req.session, blk.master_id)) return res.status(403).json({ ok: false, error: "forbidden" });
   db.prepare("DELETE FROM day_blocks WHERE id=?").run(id);
   res.json({ ok: true });
 });

@@ -1778,7 +1778,7 @@
           ctx.id = "cal-ctx";
           /* «Перерва» — зміна графіка: майстру лише з дозволом власника */
           var meM = allMasters.find(function(x) { return x.id === ME.masterId; });
-          var canBreak = ME.role === "owner" || !!(meM && meM.can_edit_own_schedule);
+          var canBreak = ME.role === "owner" || !!(meM && (meM.can_edit_own_schedule || meM.can_set_breaks));
           ctx.style.cssText = "position:fixed;left:" + (screenX + 8) + "px;top:" + (screenY - 10) + "px;" +
             "background:#fff;border:1px solid #d8ddd4;border-radius:10px;padding:6px;z-index:200;" +
             "box-shadow:0 6px 24px rgba(0,0,0,.15);min-width:180px;";
@@ -2087,7 +2087,7 @@
               '<span style="font-size:.6rem;color:#a06010;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏸ ' + lbl + '</span>' +
               '<button style="background:none;border:none;cursor:pointer;font-size:.7rem;color:#a06010;padding:0;flex-shrink:0;line-height:1;">✕</button>';
             var meBlk = allMasters.find(function(x) { return x.id === ME.masterId; });
-            if (ME.role !== "owner" && !(meBlk && meBlk.can_edit_own_schedule)) { blkDiv.querySelector("button").remove(); }
+            if (ME.role !== "owner" && !(meBlk && (meBlk.can_edit_own_schedule || meBlk.can_set_breaks))) { blkDiv.querySelector("button").remove(); }
             else blkDiv.querySelector("button").addEventListener("click", function(e) {
               e.stopPropagation();
               api("DELETE", "/api/crm/day-blocks/" + blk.id).then(function(res) {
@@ -8121,6 +8121,15 @@
           '<span id="mmEsThumb" style="position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none;"></span>' +
         '</label>' +
       '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #f0f2ee;">' +
+        '<div><div style="font-size:.88rem;font-weight:600;color:#1a2016;">Ставити собі перерви</div>' +
+        '<div style="font-size:.75rem;color:#6a7a60;">Лише разові перерви з розкладу (довге натискання → ⏸ Перерва). Графік і вихідні міняти не зможе</div></div>' +
+        '<label style="position:relative;display:inline-flex;width:44px;height:24px;flex-shrink:0;">' +
+          '<input type="checkbox" id="mmBreaks" style="opacity:0;width:0;height:0;position:absolute;" />' +
+          '<span id="mmBrTrack" style="position:absolute;inset:0;border-radius:12px;background:#ccc;transition:.2s;cursor:pointer;"></span>' +
+          '<span id="mmBrThumb" style="position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none;"></span>' +
+        '</label>' +
+      '</div>' +
       '<div class="err" id="mmErr"></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="mmCancel">Скасувати</button><button class="btn btn-primary" id="mmSave">Зберегти</button></div>'
     );
@@ -8133,6 +8142,8 @@
       $("mmPhone").value = m.phone || "";
       $("mmCanSeePhones").checked = !!m.can_see_phones;
       if (m.can_see_phones) { $("mmCspTrack").style.background = "#3d5430"; $("mmCspThumb").style.left = "23px"; }
+      $("mmBreaks").checked = !!m.can_set_breaks;
+      if (m.can_set_breaks) { $("mmBrTrack").style.background = "#3d5430"; $("mmBrThumb").style.left = "23px"; }
       $("mmEditSchedule").checked = !!m.can_edit_own_schedule;
       if (m.can_edit_own_schedule) { $("mmEsTrack").style.background = "#3d5430"; $("mmEsThumb").style.left = "23px"; }
     }
@@ -8145,6 +8156,10 @@
     $("mmShowOnSite").addEventListener("change", function() {
       $("mmSosTrack").style.background = this.checked ? "#3d5430" : "#ccc";
       $("mmSosThumb").style.left = this.checked ? "23px" : "3px";
+    });
+    $("mmBreaks").addEventListener("change", function() {
+      $("mmBrTrack").style.background = this.checked ? "#3d5430" : "#ccc";
+      $("mmBrThumb").style.left = this.checked ? "23px" : "3px";
     });
     $("mmEditSchedule").addEventListener("change", function() {
       $("mmEsTrack").style.background = this.checked ? "#3d5430" : "#ccc";
@@ -8168,7 +8183,8 @@
         phone: $("mmPhone").value.trim(),
         can_see_phones: $("mmCanSeePhones").checked ? 1 : 0,
         show_on_site: $("mmShowOnSite").checked ? 1 : 0,
-        can_edit_own_schedule: $("mmEditSchedule").checked ? 1 : 0
+        can_edit_own_schedule: $("mmEditSchedule").checked ? 1 : 0,
+        can_set_breaks: $("mmBreaks").checked ? 1 : 0
       };
       var p = m ? api("PUT", "/api/crm/masters/" + m.id, body) : api("POST", "/api/crm/masters", body);
       p.then(function (res) {
