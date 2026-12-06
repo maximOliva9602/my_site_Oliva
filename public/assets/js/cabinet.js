@@ -1776,6 +1776,9 @@
           var unavail = isUnavail(master.id, absMin, ctxBranchId);
           var ctx = document.createElement("div");
           ctx.id = "cal-ctx";
+          /* «Перерва» — зміна графіка: майстру лише з дозволом власника */
+          var meM = allMasters.find(function(x) { return x.id === ME.masterId; });
+          var canBreak = ME.role === "owner" || !!(meM && meM.can_edit_own_schedule);
           ctx.style.cssText = "position:fixed;left:" + (screenX + 8) + "px;top:" + (screenY - 10) + "px;" +
             "background:#fff;border:1px solid #d8ddd4;border-radius:10px;padding:6px;z-index:200;" +
             "box-shadow:0 6px 24px rgba(0,0,0,.15);min-width:180px;";
@@ -1788,7 +1791,7 @@
             '<button id="ctx-appt" style="display:block;width:100%;text-align:left;background:none;border:none;padding:10px 10px;font-size:.9rem;cursor:pointer;border-radius:6px;">📅 Новий запис' +
               (unavail ? '<span style="display:block;font-size:.68rem;color:var(--warn);">поза вільними віконцями</span>' : '') +
             '</button>' +
-            '<button id="ctx-break" style="display:block;width:100%;text-align:left;background:none;border:none;padding:10px 10px;font-size:.9rem;cursor:pointer;border-radius:6px;">⏸ Перерва</button>';
+            (canBreak ? '<button id="ctx-break" style="display:block;width:100%;text-align:left;background:none;border:none;padding:10px 10px;font-size:.9rem;cursor:pointer;border-radius:6px;">⏸ Перерва</button>' : '');
           document.body.appendChild(ctx);
 
           var ctxR = ctx.getBoundingClientRect();
@@ -1803,7 +1806,7 @@
               apptModal({ prefill: { masterId: master.id, date: apptDate, startMin: absMin, branchId: ctxBranchId } });
             });
           }
-          document.getElementById("ctx-break").addEventListener("click", function() {
+          if (document.getElementById("ctx-break")) document.getElementById("ctx-break").addEventListener("click", function() {
             closeCtx();
             var endMin = Math.min(absMin + 60, HOUR_END * 60);
             var bkBranchAddr = ctxBranchId ? branchAddrById[ctxBranchId] : null;
@@ -2083,7 +2086,9 @@
             blkDiv.innerHTML =
               '<span style="font-size:.6rem;color:#a06010;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏸ ' + lbl + '</span>' +
               '<button style="background:none;border:none;cursor:pointer;font-size:.7rem;color:#a06010;padding:0;flex-shrink:0;line-height:1;">✕</button>';
-            blkDiv.querySelector("button").addEventListener("click", function(e) {
+            var meBlk = allMasters.find(function(x) { return x.id === ME.masterId; });
+            if (ME.role !== "owner" && !(meBlk && meBlk.can_edit_own_schedule)) { blkDiv.querySelector("button").remove(); }
+            else blkDiv.querySelector("button").addEventListener("click", function(e) {
               e.stopPropagation();
               api("DELETE", "/api/crm/day-blocks/" + blk.id).then(function(res) {
                 if (res.j.ok) loadCalendar(activeMasterFilter);

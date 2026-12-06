@@ -2839,6 +2839,9 @@ router.post("/day-blocks", any, function (req, res) {
   const endMin   = parseInt(b.end_min,   10);
   if (!masterId || !date || isNaN(startMin) || isNaN(endMin) || endMin <= startMin)
     return res.status(400).json({ ok: false });
+  /* Разова перерва = зміна графіка: майстру — лише якщо власник дозволив
+     («Може сам міняти графік» у профілі). Раніше цього не перевірялось. */
+  if (!canEditSchedule(req.session, masterId)) return res.status(403).json({ ok: false, error: "forbidden" });
   const note = clean(b.note, 200) || null;
   const branchId = parseInt(b.branch_id, 10) || null;
   const info = db.prepare(
@@ -2851,8 +2854,7 @@ router.delete("/day-blocks/:id", any, function (req, res) {
   const id = parseInt(req.params.id, 10);
   const blk = db.prepare("SELECT id, master_id FROM day_blocks WHERE id=?").get(id);
   if (!blk) return res.status(404).json({ ok: false });
-  if (req.session.role !== "owner" && blk.master_id !== req.session.masterId)
-    return res.status(403).json({ ok: false });
+  if (!canEditSchedule(req.session, blk.master_id)) return res.status(403).json({ ok: false, error: "forbidden" });
   db.prepare("DELETE FROM day_blocks WHERE id=?").run(id);
   res.json({ ok: true });
 });
