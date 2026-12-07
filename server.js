@@ -636,7 +636,7 @@ app.post("/api/certificate", async function (req, res) {
     return res.status(500).json({ ok: false });
   }
 
-  var text = `🎁 <b>Нове замовлення сертифіката!</b>\n\n` +
+  var text = `🌐 <b>Нове замовлення сертифіката з сайту!</b>\n\n` +
     `🔖 <b>№:</b> ${certCode}\n` +
     `👤 <b>Замовник:</b> ${name}\n` +
     `📞 <b>Телефон:</b> ${phone}\n` +

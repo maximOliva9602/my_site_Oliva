@@ -351,6 +351,17 @@ try {
     }
   }
 } catch (e) { console.error("[migrate] restore valeria v3:", e.message); }
+/* Повідомлення власнику в Telegram-бот (той самий, куди приходять замовлення з сайту). */
+function notifyOwnerTelegram(text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN || "", chat = process.env.TELEGRAM_CHAT_ID || "";
+  if (!token || !chat) return;
+  fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text: text, parse_mode: "HTML" }),
+  }).then(function (r) { if (!r.ok) return r.text().then(function (t) { console.error("[telegram] cert:", t); }); })
+    .catch(function (e) { console.error("[telegram] cert:", e.message); });
+}
+
 /* Хто виконав дію: власник або ім'я майстра (для журналів і полів «створив»). */
 function sessionWho(session) {
   if (!session) return "авто";
@@ -3836,6 +3847,19 @@ router.post("/certificates", any, function (req, res) {
     });
     txn();
     res.json({ ok: true, code: code });
+    /* Сповіщення в бот і про ручне оформлення (як про замовлення з сайту). Після відповіді:
+       збій Telegram не повинен заважати персоналу зберегти сертифікат. */
+    const esc = function (v) { return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    notifyOwnerTelegram("🏬 <b>Сертифікат оформлено в студії</b>\n\n" +
+      "🔖 <b>№:</b> " + esc(code) + "\n" +
+      "👤 <b>Покупець:</b> " + esc(buyerName) + (buyerPhone ? " · " + esc(buyerPhone) : "") + "\n" +
+      (recipient ? "🎀 <b>Для:</b> " + esc(recipient) + "\n" : "") +
+      (serviceLabel ? "💆 <b>Послуга:</b> " + esc(serviceLabel) + "\n" : "") +
+      (amount ? "💰 <b>Сума:</b> " + (amount / 100) + " грн\n" : "") +
+      (certType || delivery ? "📄 " + esc([certType, delivery].filter(Boolean).join(" · ")) + "\n" : "") +
+      (branch ? "📍 <b>Студія:</b> " + esc(branch) + "\n" : "") +
+      "✍️ <b>Оформив:</b> " + esc(sessionWho(req.session)) +
+      (wishes ? "\n📝 " + esc(wishes) : ""));
   } catch (e) {
     if (String(e.message).indexOf("UNIQUE") !== -1) return res.status(409).json({ ok: false, error: "duplicate" });
     console.error("[certificates create]", e.message);

@@ -4819,8 +4819,13 @@
      "№ подарункового сертифіката" при створенні запису (apptModal) —
      жодної перевірки дійсності, це просто підрахунок для власника.
      ============================================================ */
-  var CERT_STATUS_LABEL = { ordered: "Замовлено на сайті", used: "Відпрацьовано", cancelled: "Скасовано" };
+  var CERT_STATUS_LABEL = { ordered: "Не використаний", used: "Відпрацьовано", cancelled: "Скасовано" };
   var CERT_STATUS_CLASS = { ordered: "b-pending", used: "b-completed", cancelled: "b-cancelled" };
+  /* Звідки сертифікат: замовлення з сайту, оформлення персоналом чи невідомо (старі записи) */
+  function certSource(c) {
+    if (c.created_by === "Клієнт (замовлення на сайті)") return "site";
+    return c.created_by ? "studio" : "";
+  }
 
   function certAddModal(onDone) {
     openModal(
@@ -5238,7 +5243,9 @@
     statusSel.style.cssText = "min-width:170px;";
     statusSel.innerHTML =
       '<option value="">Усі</option>' +
-      '<option value="ordered">Замовлені на сайті</option>' +
+      '<option value="ordered">Ще не використані</option>' +
+      '<option value="src:site">🌐 Замовлені на сайті</option>' +
+      '<option value="src:studio">🏬 Оформлені в студії</option>' +
       '<option value="used">Відпрацьовані</option>' +
       '<option value="cancelled">Скасовані</option>';
     filterRow.appendChild(q); filterRow.appendChild(statusSel);
@@ -5298,7 +5305,8 @@
           pr.querySelector(".cp-res").textContent = inRange.length + " шт. · " + money(rsum);
         }
 
-        var certs = statusSel.value ? all.filter(function(c) { return c.status === statusSel.value; }) : all;
+        var sel = statusSel.value;
+        var certs = !sel ? all : all.filter(function(c) { return sel.indexOf("src:") === 0 ? certSource(c) === sel.slice(4) : c.status === sel; });
         listEl.innerHTML = "";
         if (!certs.length) { listEl.appendChild(el("div", "empty", "Ще немає жодного запису")); return; }
         certs.forEach(function(c) { listEl.appendChild(certCard(c)); });
@@ -5314,7 +5322,13 @@
       titleRow.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
       var codeEl = el("span", "t", "№ " + c.code); codeEl.style.fontFamily = "monospace";
       titleRow.appendChild(codeEl);
-      titleRow.appendChild(el("span", "badge " + (CERT_STATUS_CLASS[c.status] || ""), CERT_STATUS_LABEL[c.status] || c.status));
+      var src = certSource(c);
+      var label = c.status === "ordered"
+        ? (src === "site" ? "🌐 Замовлено на сайті" : src === "studio" ? "🏬 Оформлено в студії" : "Не використаний")
+        : (CERT_STATUS_LABEL[c.status] || c.status);
+      titleRow.appendChild(el("span", "badge " + (CERT_STATUS_CLASS[c.status] || ""), label));
+      /* у відпрацьованих/скасованих статус займає мітку — джерело показуємо поруч */
+      if (c.status !== "ordered" && src) titleRow.appendChild(el("span", "badge", src === "site" ? "🌐 з сайту" : "🏬 зі студії"));
       info.appendChild(titleRow);
 
       var subLines = [];
@@ -5328,7 +5342,7 @@
         if (c.wishes) subLines.push("💬 " + c.wishes);
         if (c.promo) subLines.push("🏷 Промокод: " + c.promo);
         if (c.branch) subLines.push("📍 Студія: " + c.branch);
-        subLines.push("Замовлено: " + ddmm(ymdLocal(c.created_at)) + (c.created_by ? " · Створив: " + c.created_by : ""));
+        subLines.push((certSource(c) === "studio" ? "Оформлено: " : "Замовлено: ") + ddmm(ymdLocal(c.created_at)) + (c.created_by ? " · Створив: " + c.created_by : ""));
       } else {
         if (c.buyer_name && c.buyer_name !== "—") subLines.push(c.buyer_name + (c.buyer_phone ? " · " + c.buyer_phone : ""));
         if (c.service_label) subLines.push(c.service_label);
