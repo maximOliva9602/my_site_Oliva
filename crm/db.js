@@ -882,6 +882,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS promo_codes (
 )`);
 try { db.exec("ALTER TABLE certificates ADD COLUMN promo TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE promo_codes ADD COLUMN min_sum INTEGER"); } catch (e) {} // грн, мінімальна сума замовлення
+/* Промокод онлайн-запису: щоб знижка не зникла, коли запис редагують у CRM */
+try { db.exec("ALTER TABLE appointments ADD COLUMN promo TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE appointments ADD COLUMN promo_pct INTEGER"); } catch (e) {}
+try { db.exec("ALTER TABLE appointments ADD COLUMN promo_services TEXT"); } catch (e) {}
 
 /* Замовлення абонементів зі сторінки /abonement (без онлайн-оплати). */
 db.exec(`CREATE TABLE IF NOT EXISTS abon_orders (

@@ -1345,7 +1345,14 @@ router.patch("/appointments/:id", any, function (req, res) {
   } catch (e) { extraServicesJson = a.extra_services; }
 
   const durationMin = baseSvc.duration_min + extraDur;
-  const price = baseSvc.price + extraPrice;
+  /* Запис із промокодом: ціна основної послуги лишається зі знижкою
+     (додаткові вже збережені зі своєю ціною). */
+  let basePrice = baseSvc.price;
+  if (a.promo_pct) {
+    const promos = require("./promos");
+    if (promos.svcMatches(promos.svcList(a.promo_services), baseSvc.name, true)) basePrice = promos.discounted(basePrice, a.promo_pct);
+  }
+  const price = basePrice + extraPrice;
 
   const timeChanged = (date !== a.date || startMin !== a.start_min);
   const serviceChanged = serviceId !== a.service_id;

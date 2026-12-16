@@ -1,9 +1,35 @@
-/* Промокоди для онлайн-замовлень: абонементи (/abonement) і подарункові сертифікати.
-   Знижка у відсотках, необовʼязкові: лише для певної послуги, бонус (текстом, напр.
+/* Промокоди для онлайн-замовлень: запис на послуги (/booking), абонементи (/abonement)
+   і подарункові сертифікати.
+   Знижка у відсотках, необовʼязкові: лише для обраних послуг (service — назви по рядках), бонус (текстом, напр.
    «+1 паріння у фітобочці»), термін дії, ліміт використань. Перевіряє і рахує сервер. */
 const db = require("./db");
 
-const SCOPES = { all: 1, abonement: 1, certificate: 1 };
+/* all — абонементи й сертифікати (так створені старі коди), any — ще й онлайн-запис */
+const SCOPES = { booking: 1, any: 1, all: 1, abonement: 1, certificate: 1 };
+
+function inScope(promoScope, scope) {
+  if (promoScope === "any" || promoScope === scope) return true;
+  return promoScope === "all" && scope !== "booking";
+}
+
+/* Обрані послуги промокоду; порожній список — будь-яка послуга */
+function svcList(service) {
+  return String(service || "").split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+}
+
+function svcMatches(list, name, exact) {
+  if (!list.length) return true;
+  const cat = catOf(name).toLowerCase(), full = String(name || "").toLowerCase();
+  return list.some(function (w) {
+    w = w.toLowerCase();
+    return cat === w || (!exact && full.indexOf(w) !== -1);
+  });
+}
+
+/* Знижка на позицію, до цілої гривні (суми в копійках) */
+function discounted(kop, pct) {
+  return pct ? Math.round(kop * (100 - pct) / 10000) * 100 : kop;
+}
 
 function normCode(c) { return String(c || "").trim().toUpperCase().replace(/\s+/g, ""); }
 
@@ -24,7 +50,7 @@ const MSG = {
   expired: "Термін дії промокоду минув",
   usedup: "Промокод уже використано максимальну кількість разів",
   scope: "Цей промокод тут не діє",
-  service: "Промокод діє лише для послуги «%s»",
+  service: "Промокод діє лише для: %s",
   minsum: "Промокод діє на замовлення від %s грн",
 };
 
@@ -38,18 +64,34 @@ function check(code, scope, services, amountKop) {
   if (!p) return { ok: false, error: MSG.notfound };
   if (p.expires && p.expires < todayKyiv()) return { ok: false, error: MSG.expired };
   if (p.max_uses && p.uses >= p.max_uses) return { ok: false, error: MSG.usedup };
-  if (p.scope !== "all" && p.scope !== scope) return { ok: false, error: MSG.scope };
-  if (p.service) {
-    const want = p.service.toLowerCase();
-    const list = (Array.isArray(services) ? services : [services]).filter(Boolean);
-    if (!list.some(function (n) { return catOf(n).toLowerCase() === want || String(n).toLowerCase().indexOf(want) !== -1; })) {
-      return { ok: false, error: MSG.service.replace("%s", p.service) };
+  if (!inScope(p.scope, scope)) return { ok: false, error: MSG.scope };
+  const only = svcList(p.service);
+  if (only.length) {
+    const names = (Array.isArray(services) ? services : [services]).filter(Boolean);
+    if (!names.some(function (n) { return svcMatches(only, n, scope === "booking"); })) {
+      const shown = only.slice(0, 5).join(", ") + (only.length > 5 ? " та ін." : "");
+      return { ok: false, error: MSG.service.replace("%s", shown) };
     }
   }
   if (p.min_sum && amountKop != null && amountKop < p.min_sum * 100) {
     return { ok: false, error: MSG.minsum.replace("%s", String(p.min_sum).replace(/\B(?=(\d{3})+(?!\d))/g, " ")) };
   }
   return { ok: true, promo: { code: p.code, discount: p.discount, bonus: p.bonus || "", service: p.service || "", min_sum: p.min_sum || 0 } };
+}
+
+/* Онлайн-запис: items = [{ name, price(коп) }] (основна послуга й додаткові).
+   Знижка діє лише на обрані в промокоді послуги.
+   Повертає { ok, promo, prices:[коп], full, total } або { ok:false, error }. */
+function quoteBooking(code, items) {
+  const full = items.reduce(function (s, i) { return s + i.price; }, 0);
+  const r = check(code, "booking", items.map(function (i) { return i.name; }), full);
+  if (!r.ok) return r;
+  const only = svcList(r.promo.service);
+  const prices = items.map(function (i) {
+    return svcMatches(only, i.name, true) ? discounted(i.price, r.promo.discount) : i.price;
+  });
+  return { ok: true, promo: r.promo, prices: prices, full: full,
+    total: prices.reduce(function (s, v) { return s + v; }, 0) };
 }
 
 function markUsed(code) {
@@ -76,7 +118,7 @@ function create(v) {
   if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1)) return { ok: false, error: "Ліміт: ціле число від 1" };
   const minSum = v.min_sum === "" || v.min_sum == null ? null : Number(v.min_sum);
   if (minSum !== null && (!Number.isInteger(minSum) || minSum < 1)) return { ok: false, error: "Мінімальна сума: ціле число грн" };
-  const service = String(v.service || "").trim().slice(0, 150);
+  const service = svcList([].concat(v.services || v.service || []).join("\n")).slice(0, 100).join("\n").slice(0, 4000);
   if (db.prepare("SELECT 1 FROM promo_codes WHERE code=?").get(code)) return { ok: false, error: "Такий код уже є" };
   const info = db.prepare(
     "INSERT INTO promo_codes (code,scope,discount,bonus,service,expires,max_uses,uses,active,created_at,min_sum) VALUES (?,?,?,?,?,?,?,0,1,?,?)"
@@ -84,4 +126,4 @@ function create(v) {
   return { ok: true, id: info.lastInsertRowid };
 }
 
-module.exports = { check, markUsed, list, create, catOf, normCode };
+module.exports = { check, quoteBooking, svcList, svcMatches, discounted, markUsed, list, create, catOf, normCode };

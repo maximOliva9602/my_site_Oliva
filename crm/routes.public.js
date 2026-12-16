@@ -69,6 +69,16 @@ router.get("/branches", function (req, res) {
 
 /* Перевірка промокоду: scope = abonement|certificate, service — назва(и) обраної послуги */
 router.get("/promo", function (req, res) {
+  /* Онлайн-запис: ids — основна послуга й додаткові, ціни беремо з бази */
+  if (req.query.scope === "booking") {
+    const get = db.prepare("SELECT name, price FROM services WHERE id=? AND active=1");
+    const items = String(req.query.ids || "").split(",").slice(0, 21)
+      .map(function (id) { return get.get(parseInt(id, 10) || 0); }).filter(Boolean);
+    const b = require("./promos").quoteBooking(req.query.code, items);
+    return res.json(b.ok
+      ? { ok: true, code: b.promo.code, discount: b.promo.discount, bonus: b.promo.bonus, full: b.full, total: b.total }
+      : { ok: false, error: b.error });
+  }
   const scope = req.query.scope === "certificate" ? "certificate" : "abonement";
   const services = [].concat(req.query.service || []).map(String);
   const amount = req.query.amount != null && req.query.amount !== "" ? Number(req.query.amount) : null;
@@ -243,7 +253,7 @@ router.post("/book", function (req, res) {
   const phone = tz.normPhone(phoneRaw);
   if (phone.length < 7) return res.status(400).json({ ok: false, error: "bad phone" });
 
-  const svc = db.prepare("SELECT id, duration_min, price FROM services WHERE id = ? AND active = 1").get(serviceId);
+  const svc = db.prepare("SELECT id, name, duration_min, price FROM services WHERE id = ? AND active = 1").get(serviceId);
   if (!svc) return res.status(404).json({ ok: false, error: "service not found" });
 
   /* Додаткові послуги (add-on'и): [{id, name, duration_min, price(коп)}].
@@ -253,13 +263,14 @@ router.post("/book", function (req, res) {
      розходиться з адмінкою. Без id лишаємо надіслані значення — так
      створюються ручні позиції з CRM. */
   const stmtExtraSvc = db.prepare("SELECT id, name, duration_min, price FROM services WHERE id = ? AND active = 1");
-  let extraServices = null, extraMin = 0, extraPrice = 0;
+  let extraList = [], extraNames = [], extraMin = 0;
   try {
     const extras = d.extra_services ? JSON.parse(d.extra_services) : null;
     if (Array.isArray(extras) && extras.length) {
       const list = extras.slice(0, 20).map(function (ex) {
         const exId = parseInt(ex && ex.id, 10) || 0;
         const row = exId ? stmtExtraSvc.get(exId) : null;
+        extraNames.push(row ? row.name : String((ex && ex.name) || ""));
         if (row) {
           return {
             id: row.id,
@@ -274,12 +285,36 @@ router.post("/book", function (req, res) {
           price: Math.max(0, parseInt(ex && ex.price, 10) || 0),
         };
       });
-      extraServices = JSON.stringify(list);
-      list.forEach(function (ex) { extraMin += ex.duration_min; extraPrice += ex.price; });
+      extraList = list;
+      list.forEach(function (ex) { extraMin += ex.duration_min; });
     }
   } catch (e) { /* ignore bad JSON */ }
   const totalDur = svc.duration_min + extraMin;
-  const totalPrice = svc.price + extraPrice;
+
+  /* Промокод: знижка на обрані в ньому послуги. У додаткових лишаємо й повну
+     ціну (full), а price — зі знижкою, щоб сума запису й зарплата сходились. */
+  const priceItems = [{ name: svc.name, price: svc.price }].concat(extraList.map(function (ex, i) {
+    return { name: extraNames[i], price: ex.price };
+  }));
+  let promo = null, prices = priceItems.map(function (i) { return i.price; });
+  if (String(d.promo || "").trim()) {
+    const q = require("./promos").quoteBooking(d.promo, priceItems);
+    if (!q.ok) return res.status(400).json({ ok: false, error: "promo", message: q.error });
+    promo = q.promo; prices = q.prices;
+    extraList.forEach(function (ex, i) {
+      if (prices[i + 1] !== ex.price) { ex.full = ex.price; ex.price = prices[i + 1]; }
+    });
+  }
+  const totalPrice = prices.reduce(function (s, v) { return s + v; }, 0);
+  const extraServices = extraList.length ? JSON.stringify(extraList) : null;
+  let fullComment = comment;
+  if (promo) {
+    const fullSum = priceItems.reduce(function (s, i) { return s + i.price; }, 0);
+    fullComment = ("🏷 Промокод " + promo.code + (promo.discount ? " −" + promo.discount + "%" : "") +
+      (promo.bonus ? " · " + promo.bonus : "") +
+      (fullSum !== totalPrice ? " (без знижки " + Math.round(fullSum / 100) + " грн)" : "") +
+      (comment ? "\n" + comment : "")).slice(0, 500);
+  }
 
   // Обрати майстра: конкретний або найперший вільний серед «будь-яких»
   let masterId;
@@ -370,10 +405,12 @@ router.post("/book", function (req, res) {
       const endMin = startMin + totalDur;
       const ai = db.prepare(
         `INSERT INTO appointments
-           (public_id, client_id, master_id, branch_id, service_id, date, start_min, end_min, duration_min, price, status, source, comment, extra_services, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?, 'pending', 'public', ?, ?, ?, ?)`
-      ).run(publicId, client.id, masterId, branchId, serviceId, date, startMin, endMin, totalDur, totalPrice, comment, extraServices, now, now);
+           (public_id, client_id, master_id, branch_id, service_id, date, start_min, end_min, duration_min, price, status, source, comment, extra_services, promo, promo_pct, promo_services, created_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?, 'pending', 'public', ?, ?, ?, ?, ?, ?, ?)`
+      ).run(publicId, client.id, masterId, branchId, serviceId, date, startMin, endMin, totalDur, totalPrice, fullComment, extraServices,
+        promo ? promo.code : null, promo ? promo.discount : null, promo ? (promo.service || "") : null, now, now);
       appointmentId = ai.lastInsertRowid;
+      if (promo) require("./promos").markUsed(promo.code);
       /* SMS-підтвердження клієнту тут НЕ ставимо: запис створюється як
          'pending', і повідомлення «підтверджений» піде лише коли майстер
          підтвердить його в CRM (див. setStatus у routes.crm.js). */
