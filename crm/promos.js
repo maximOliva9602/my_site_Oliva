@@ -3,6 +3,7 @@
    Знижка у відсотках, необовʼязкові: лише для обраних послуг (service — назви по рядках), бонус (текстом, напр.
    «+1 паріння у фітобочці»), термін дії, ліміт використань. Перевіряє і рахує сервер. */
 const db = require("./db");
+const catOf = require("./service-cat");
 
 /* all — абонементи й сертифікати (так створені старі коди), any — ще й онлайн-запис */
 const SCOPES = { booking: 1, any: 1, all: 1, abonement: 1, certificate: 1 };
@@ -32,15 +33,6 @@ function discounted(kop, pct) {
 }
 
 function normCode(c) { return String(c || "").trim().toUpperCase().replace(/\s+/g, ""); }
-
-/* Базова назва послуги без рівня й тривалості — як OlivaServiceGroups.parseName().cat */
-function catOf(name) {
-  return String(name || "")
-    .replace(/\s*\((Топ Майстер|Майстер|Експерт)\)/g, "")
-    .replace(/\s*\(\s*\d+\s*(?:хв|год)\s*\)\s*$/, "")
-    .replace(/\s+\d+\s*хв.*$/, "").replace(/\s+\d+\s*год.*$/, "")
-    .trim();
-}
 
 function todayKyiv() { return new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }); }
 

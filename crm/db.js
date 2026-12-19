@@ -1662,5 +1662,30 @@ try {
   }
 } catch (e) { console.error("[db] category fix:", e.message); }
 
+/* Послуги, які конкретний майстер не робить. Стоїть у кінці файлу: вище
+   прайс щоразу підставляється за посадою, а тут прибираємо винятки. */
+db.exec(`CREATE TABLE IF NOT EXISTS master_service_exclusions (
+  master_id INTEGER NOT NULL,
+  cat       TEXT NOT NULL,   -- базова назва послуги без рівня й тривалості
+  PRIMARY KEY (master_id, cat)
+)`);
+try {
+  const exclusions = require("./master-exclusions");
+  /* Прохання студії (19.12.2026): у Марини прибрати антицелюлітний,
+     моделюючий і всі масажі обличчя. Один раз — далі керують галочками. */
+  const marinaFlag = "mig_marina_services_v1";
+  const marina = db.prepare("SELECT id FROM masters WHERE active=1 AND TRIM(name)='Марина'").get();
+  if (marina && !db.prepare("SELECT 1 FROM app_settings WHERE key=?").get(marinaFlag)) {
+    const catOf = require("./service-cat");
+    const cats = db.prepare("SELECT name FROM services WHERE active=1").all()
+      .map(function (s) { return catOf(s.name); })
+      .filter(function (c) { return /обличчя|^Кобідо|^Букальний|^Антицелюлітний масаж$|^Моделюючий масаж$/i.test(c); });
+    exclusions.save(db, marina.id, Array.from(new Set(cats)));
+    db.prepare("INSERT INTO app_settings (key,value) VALUES (?,'1')").run(marinaFlag);
+    console.log("[db] Марина: прибрано " + new Set(cats).size + " послуг");
+  }
+  exclusions.apply(db);
+} catch (e) { console.error("[db] master exclusions:", e.message); }
+
 module.exports = db;
 module.exports.DB_FILE = DB_FILE;

@@ -749,7 +749,8 @@ function createAppointment(d, session) {
       ).run(publicId, client.id, masterId, finalBranch, serviceId, date, startMin, startMin + totalDuration, totalDuration, totalPrice, comment, colorMarker, extraServices, now, now);
       appointmentId = info.lastInsertRowid;
       if (secondMasterId) {
-        db.prepare("INSERT OR IGNORE INTO master_services (master_id,service_id) VALUES (?,?)").run(secondMasterId, serviceId);
+        if (!require("./master-exclusions").isExcluded(db, secondMasterId, serviceId))
+          db.prepare("INSERT OR IGNORE INTO master_services (master_id,service_id) VALUES (?,?)").run(secondMasterId, serviceId);
         db.prepare("UPDATE appointments SET second_master_id=? WHERE id=?").run(secondMasterId, appointmentId);
         syncPairCompanion(appointmentId);
       }
@@ -1476,7 +1477,8 @@ router.patch("/appointments/:id/second-master", owner, function (req, res) {
       return res.status(409).json({ ok: false, error:
         "Майстер уже зайнятий у цей час: " + busy.client_name + ", " + tz.fmtMin(busy.start_min) + "–" + tz.fmtMin(busy.end_min) + "." });
     }
-    db.prepare("INSERT OR IGNORE INTO master_services (master_id,service_id) VALUES (?,?)").run(masterId, a.service_id);
+    if (!require("./master-exclusions").isExcluded(db, masterId, a.service_id))
+      db.prepare("INSERT OR IGNORE INTO master_services (master_id,service_id) VALUES (?,?)").run(masterId, a.service_id);
   }
 
   db.transaction(function () {
@@ -1620,6 +1622,7 @@ router.get("/masters", any, function (req, res) {
   rows.forEach(function (m) {
     m.service_ids = db.prepare("SELECT service_id FROM master_services WHERE master_id=?").all(m.id).map(function (r) { return r.service_id; });
     m.branch_ids = db.prepare("SELECT branch_id FROM branch_masters WHERE master_id=? ORDER BY branch_id").all(m.id).map(function (r) { return r.branch_id; });
+    m.excluded_services = require("./master-exclusions").excluded(db, m.id);
   });
   res.json({ ok: true, masters: rows });
 });
@@ -1659,7 +1662,10 @@ router.put("/masters/:id", owner, function (req, res) {
     id
   );
   // Посада визначає прайс — міняється рівень, перерахувати список послуг.
-  if (d.level !== undefined && clean(d.level, 50) !== m.level) autoAssignServicesByLevel(id, clean(d.level, 50));
+  const exclusionsChanged = Array.isArray(d.excluded_services);
+  if (exclusionsChanged) require("./master-exclusions").save(db, id, d.excluded_services);
+  const newLevel = d.level !== undefined ? clean(d.level, 50) : m.level;
+  if (exclusionsChanged || newLevel !== m.level) autoAssignServicesByLevel(id, newLevel);
   res.json({ ok: true });
 });
 router.delete("/masters/:id", owner, function (req, res) {
@@ -1832,6 +1838,7 @@ function setMasterServices(masterId, ids) {
     db.prepare("DELETE FROM master_services WHERE master_id=?").run(masterId);
     const ins = db.prepare("INSERT OR IGNORE INTO master_services (master_id,service_id) VALUES (?,?)");
     ids.forEach(function (sid) { const n = parseInt(sid, 10); if (n) ins.run(masterId, n); });
+    require("./master-exclusions").apply(db, masterId);
   });
   txn();
 }

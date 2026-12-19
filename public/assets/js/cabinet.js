@@ -8163,6 +8163,12 @@
           '<span id="mmBrThumb" style="position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none;"></span>' +
         '</label>' +
       '</div>' +
+      (m ? '<details id="mmSvc" style="border-top:1px solid #f0f2ee;padding:10px 0;">' +
+        '<summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:#1a2016;">🧖 Послуги майстра</summary>' +
+        '<div style="font-size:.75rem;color:#6a7a60;margin:8px 0;">Зніміть галочку — і на цю послугу до майстра не можна буде записатись</div>' +
+        '<input type="text" id="mmSvcQ" placeholder="Пошук послуги…" />' +
+        '<div id="mmSvcList" style="max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px;padding:4px 10px;"></div>' +
+      '</details>' : '') +
       '<div class="err" id="mmErr"></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="mmCancel">Скасувати</button><button class="btn btn-primary" id="mmSave">Зберегти</button></div>'
     );
@@ -8198,6 +8204,36 @@
       $("mmEsTrack").style.background = this.checked ? "#3d5430" : "#ccc";
       $("mmEsThumb").style.left = this.checked ? "23px" : "3px";
     });
+    /* Послуги майстра: все з прайсу його посади + спільні; знята галочка — виняток */
+    var svcOff = {}, svcLoaded = false;
+    if (m) {
+      (m.excluded_services || []).forEach(function (c) { svcOff[c] = true; });
+      var renderSvc = function () {
+        if (!svcLoaded) return;
+        var box = $("mmSvcList"), lvl = $("mmLevel").value, seen = {};
+        box.innerHTML = "";
+        svcLoaded.forEach(function (sv) {
+          var tag = (String(sv.name).match(/\((Топ Майстер|Майстер|Експерт)\)/) || [])[1];
+          if (tag && tag !== lvl) return;
+          var cat = String(sv.name).replace(/\s*\((Топ Майстер|Майстер|Експерт)\)/g, "").replace(/\s*\(\s*\d+\s*(?:хв|год)\s*\)\s*$/, "").replace(/\s+\d+\s*хв.*$/, "").replace(/\s+\d+\s*год.*$/, "").trim();
+          if (!cat || seen[cat]) return;
+          seen[cat] = true;
+          var row = document.createElement("label");
+          row.style.cssText = "display:flex;gap:8px;align-items:center;margin:0;padding:8px 0;";
+          var cb = document.createElement("input");
+          cb.type = "checkbox"; cb.checked = !svcOff[cat]; cb.style.cssText = "width:auto;flex-shrink:0;margin:0;";
+          cb.addEventListener("change", function () { svcOff[cat] = !cb.checked; });
+          row.appendChild(cb); row.appendChild(document.createTextNode(cat)); box.appendChild(row);
+        });
+      };
+      api("GET", "/api/public/services").then(function (res) { svcLoaded = (res.j && res.j.services) || false; renderSvc(); });
+      $("mmLevel").addEventListener("change", renderSvc);
+      $("mmSvcQ").addEventListener("input", function () {
+        var want = this.value.trim().toLowerCase();
+        [].forEach.call($("mmSvcList").children, function (row) { row.style.display = row.textContent.toLowerCase().indexOf(want) > -1 ? "flex" : "none"; });
+      });
+    }
+
     // Ім'я для додатку саме підтягується за ім'ям, поки його не зміняли вручну.
     var displayTouched = false;
     $("mmDisplayName").addEventListener("input", function () { displayTouched = true; });
@@ -8219,6 +8255,7 @@
         can_edit_own_schedule: $("mmEditSchedule").checked ? 1 : 0,
         can_set_breaks: $("mmBreaks").checked ? 1 : 0
       };
+      if (m && svcLoaded) body.excluded_services = Object.keys(svcOff).filter(function (c) { return svcOff[c]; });
       var p = m ? api("PUT", "/api/crm/masters/" + m.id, body) : api("POST", "/api/crm/masters", body);
       p.then(function (res) {
         if (!res.j.ok) { $("mmErr").textContent = "Помилка: " + (res.j.error || ""); return; }

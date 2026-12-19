@@ -1761,6 +1761,8 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
          прайсом обраного майстра — інакше в списку були б три однакові
          картки, а клієнт міг заплатити за чужим рівнем. */
       if (p.level && p.level !== lvl) return;
+      /* Обраний майстер цю послугу не робить (знята галочка в профілі) */
+      if (state.master && state.master.service_ids && state.master.service_ids.indexOf(s.id) === -1) return;
       var key = p.cat;
       if (!byKey[key]) {
         byKey[key] = { key: key, name: key, desc: "", img: "", badge: "", variants: [] };
