@@ -636,6 +636,26 @@ app.post("/api/certificate", async function (req, res) {
     return res.status(500).json({ ok: false });
   }
 
+  /* Замовник потрапляє в клієнти CRM (за номером). Наявну картку не чіпаємо,
+     ім'я підставляємо лише коли його там нема. Збій тут не має псувати замовлення. */
+  try {
+    var tzm = require("./crm/tz");
+    var cphone = tzm.normPhone(phone);
+    if (cphone.length >= 7) {
+      var cl = db.prepare("SELECT id, name FROM clients WHERE phone=?").get(cphone);
+      if (!cl) {
+        var hit = db.prepare("SELECT id, name FROM clients").all()
+          .find(function (c) { return tzm.normPhone(c.phone) === cphone; });
+        if (hit) cl = hit;
+      }
+      if (!cl) {
+        db.prepare("INSERT INTO clients (phone, name, visit_count, created_at) VALUES (?,?,0,?)").run(cphone, name, Date.now());
+      } else if (!String(cl.name || "").trim() || /^(гість|клієнт|—|-)$/i.test(String(cl.name).trim())) {
+        db.prepare("UPDATE clients SET name=? WHERE id=?").run(name, cl.id);
+      }
+    }
+  } catch (e) { console.error("[certificate] client save:", e.message); }
+
   var text = `🌐 <b>Нове замовлення сертифіката з сайту!</b>\n\n` +
     `🔖 <b>№:</b> ${certCode}\n` +
     `👤 <b>Замовник:</b> ${name}\n` +
