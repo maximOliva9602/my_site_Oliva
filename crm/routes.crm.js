@@ -3402,7 +3402,9 @@ router.get("/notify-balance", owner, async function (req, res) {
 /* Ключі текстів шаблонів SMS (app_settings, "tpl_"+kind) — власник може
    переписати їх у CRM → Сповіщення; порожньо/не задано = типовий текст,
    зашитий у crm/notify.js (renderTemplate). Той самий список тут і там. */
-const TEMPLATE_KINDS = ["confirmation", "reschedule", "cancellation", "birthday", "reminder", "review_request"];
+const TEMPLATE_KINDS = ["confirmation", "reschedule", "cancellation", "birthday", "reminder", "review_request", "cert_payment"];
+/* шаблон з реквізитами довший за SMS-ліміт: він іде лише в месенджери */
+const TEMPLATE_MAX = { cert_payment: 1200 };
 
 router.get("/notify-settings", owner, function (req, res) {
   function get(k, dflt) {
@@ -3421,6 +3423,7 @@ router.get("/notify-settings", owner, function (req, res) {
     notif_cancel:        get("notif_cancel", "0") === "1",
     notif_birthday:      get("notif_birthday", "1") === "1",
     templates: templates,
+    cert_requisites: get("cert_requisites", "") || "",
   });
 });
 router.patch("/notify-settings", owner, function (req, res) {
@@ -3445,9 +3448,13 @@ router.patch("/notify-settings", owner, function (req, res) {
     const del = db.prepare("DELETE FROM app_settings WHERE key=?");
     TEMPLATE_KINDS.forEach(function (k) {
       if (!(k in d.templates)) return;
-      const text = String(d.templates[k] || "").slice(0, 280).trim();
+      const text = String(d.templates[k] || "").slice(0, TEMPLATE_MAX[k] || 280).trim();
       if (text) up.run("tpl_" + k, text); else del.run("tpl_" + k);
     });
+  }
+  if (typeof d.cert_requisites === "string") {
+    const rq = d.cert_requisites.slice(0, 600).trim();
+    if (rq) up.run("cert_requisites", rq); else db.prepare("DELETE FROM app_settings WHERE key='cert_requisites'").run();
   }
   res.json({ ok: true, reminder1_hours: h1, reminder2_hours: h2 });
 });
@@ -3954,6 +3961,14 @@ router.post("/certificates/log", any, function (req, res) {
 
 /* Редагування сертифіката (власник): контакти, послуга, сума, спосіб отримання, студія,
    коментар (побажання). Оновлюються лише передані поля. */
+router.get("/certificates/:id(\\d+)/payment-text", owner, function (req, res) {
+  const c = db.prepare("SELECT * FROM certificates WHERE id=?").get(parseInt(req.params.id, 10));
+  if (!c) return res.status(404).json({ ok: false, error: "not found" });
+  const text = require("./notify").certPaymentText(c);
+  if (!text) return res.json({ ok: true, configured: false });
+  res.json({ ok: true, configured: true, text: text });
+});
+
 router.patch("/certificates/:id", owner, function (req, res) {
   const id = parseInt(req.params.id, 10);
   const c = db.prepare("SELECT id FROM certificates WHERE id=?").get(id);

@@ -2225,6 +2225,7 @@
                 '<span style="display:flex;gap:3px;align-items:center;flex-shrink:0;line-height:1;">' +
                   (a.is_new_client ? '<span title="Це був перший візит клієнта" style="font-size:.56rem;font-weight:800;color:#1a3d0f;background:#d9ff9f;border-radius:6px;padding:1px 4px;letter-spacing:.02em;">NEW</span>' : '') +
                   (a.status === "confirmed" ? '<span title="Підтверджено" style="font-size:.68rem;font-weight:800;color:#e5ffb9;">✓</span>' : '') +
+                  (a.cert_code ? '<span title="Оплачено сертифікатом № ' + a.cert_code + '" style="font-size:.7rem;">🎁</span>' : '') +
                   (a.review_requested ? '<span title="Запит на відгук уже надсилали" style="font-size:.64rem;">✉️</span>' : '') +
                   (hasNote ? '<span style="font-size:.64rem;opacity:.85;">💬</span>' : '') +
                 '</span>' +
@@ -5350,6 +5351,61 @@
     }
     addBtn.addEventListener("click", function() { certAddModal(load); });
 
+    /* Реквізити для оплати замовленого на сайті сертифіката: той самий
+       click-to-chat, що й «Запросити відгук» — текст із сумою замовлення
+       вже набраний, персонал лише тисне «Надіслати». */
+    function certPayPanel(c, item, btn) {
+      var old = item.querySelector("[data-pay-panel]");
+      if (old) { old.remove(); return; }
+      var panel = el("div"); panel.setAttribute("data-pay-panel", "1");
+      panel.style.cssText = "margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;";
+      panel.appendChild(el("div", "sub", "Завантаження…"));
+      item.appendChild(panel);
+      api("GET", "/api/crm/certificates/" + c.id + "/payment-text").then(function(r) {
+        panel.innerHTML = "";
+        if (!(r.j && r.j.ok)) { panel.appendChild(el("div", "sub", "Не вдалося підготувати текст")); return; }
+        if (!r.j.configured) {
+          panel.appendChild(el("div", "sub", "Спочатку впишіть реквізити оплати: CRM → Сповіщення → «💳 Оплата сертифіката»."));
+          return;
+        }
+        var text = r.j.text;
+        var phone = String(c.buyer_phone || "").replace(/\D/g, "");
+        if (phone.length === 10 && phone.charAt(0) === "0") phone = "38" + phone;
+        panel.appendChild(el("div", "sub", "💳 Надіслати реквізити клієнту · сума " + money(c.amount)));
+        var rowB = el("div"); rowB.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;";
+        function copy() {
+          if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(fallback);
+          return fallback();
+        }
+        function fallback() {
+          var ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+          document.body.appendChild(ta); ta.focus(); ta.select();
+          var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+          ta.remove(); return Promise.resolve(ok);
+        }
+        function linkBtn(label, href, copyFirst) {
+          var a = document.createElement("a"); a.className = "btn btn-ghost btn-sm"; a.textContent = label;
+          a.href = href; a.style.textDecoration = "none";
+          if (href.indexOf("http") === 0) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+          if (copyFirst) a.addEventListener("click", function() { copy(); });
+          rowB.appendChild(a);
+        }
+        if (phone.length >= 11) {
+          linkBtn("💬 WhatsApp", "https://wa.me/" + phone + "?text=" + encodeURIComponent(text), false);
+          linkBtn("✈️ Telegram", "https://t.me/+" + phone + "?text=" + encodeURIComponent(text), true);
+          linkBtn("💜 Viber", "viber://chat?number=" + encodeURIComponent("+" + phone), true);
+        }
+        var cp = el("button", "btn btn-ghost btn-sm", "📋 Скопіювати текст"); cp.type = "button";
+        cp.addEventListener("click", function() {
+          copy().then(function(ok) { cp.textContent = ok === false ? "✕ Не вдалося" : "✓ Скопійовано"; setTimeout(function() { cp.textContent = "📋 Скопіювати текст"; }, 1800); });
+        });
+        rowB.appendChild(cp); panel.appendChild(rowB);
+        var prev = el("div", "sub", text); prev.style.cssText = "white-space:pre-wrap;margin-top:8px;font-size:.74rem;";
+        panel.appendChild(prev);
+        panel.appendChild(el("div", "sub", "У WhatsApp текст підставиться сам; у Telegram і Viber він одразу копіюється — лишається вставити. Текст і реквізити міняються в CRM → Сповіщення."));
+      });
+    }
+
     function certCard(c) {
       var item = el("div", "item");
       var row = el("div", "row1");
@@ -5393,6 +5449,11 @@
       // кнопка, що завжди відповість 403, лише плутала б.
       if (ME.role === "owner") {
         var acts = el("div", "acts");
+        if (c.status === "ordered" && certSource(c) === "site") {
+          var payBtn = el("button", "btn btn-sm btn-ghost", "💳 Реквізити");
+          payBtn.addEventListener("click", function() { certPayPanel(c, item, payBtn); });
+          acts.appendChild(payBtn);
+        }
         var editBtn = el("button", "btn btn-sm btn-ghost", "Редагувати");
         editBtn.addEventListener("click", function() { certEditModal(c, load); });
         acts.appendChild(editBtn);
@@ -9384,6 +9445,27 @@
     templateFields.review_request = reviewTa;
     remCard.appendChild(reviewRow);
 
+    /* Оплата замовленого на сайті сертифіката: реквізити + текст для месенджерів */
+    var payRow = el("div", "");
+    payRow.style.cssText = "border-top:1px solid var(--line);padding:10px 0 12px;";
+    payRow.innerHTML = '<div style="font-size:.9rem;font-weight:600;color:var(--cream);">💳 Оплата сертифіката</div>' +
+      '<div style="font-size:.72rem;color:var(--text-dim);margin-top:2px;">Кнопка «💳 Реквізити» у замовленні сертифіката з сайту (CRM → Сертифікати) відкриває чат із цим текстом і сумою замовлення</div>';
+    var reqTa = document.createElement("textarea");
+    reqTa.rows = 3; reqTa.maxLength = 600; reqTa.placeholder = "Реквізити: номер картки / IBAN, одержувач…";
+    reqTa.style.cssText = "display:block;margin:10px 0 0;padding:8px 10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:.74rem;color:var(--text);line-height:1.4;font-family:inherit;width:100%;box-sizing:border-box;resize:vertical;";
+    payRow.appendChild(reqTa);
+    var payTa = document.createElement("textarea");
+    payTa.value = "Добрий день, {ім'я}! Дякуємо за замовлення подарункового сертифіката Oliva 💚\nСума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\nПісля оплати, будь ласка, надішліть квитанцію в цей чат — ми одразу оформимо сертифікат.";
+    payTa.rows = 7; payTa.maxLength = 1200;
+    payTa.style.cssText = reqTa.style.cssText;
+    payRow.appendChild(payTa);
+    var payHint = el("div", "");
+    payHint.style.cssText = "margin:5px 0 0;font-size:.68rem;color:var(--text-dim);";
+    payHint.textContent = "Верхнє поле — самі реквізити. Нижнє — текст повідомлення, змінні: {ім'я}, {номер}, {сума}, {реквізити}";
+    payRow.appendChild(payHint);
+    templateFields.cert_payment = payTa;
+    remCard.appendChild(payRow);
+
     var remActs = el("div", "acts"); remActs.style.marginTop = "4px";
     var remSave = el("button", "btn btn-primary btn-sm", "Зберегти налаштування");
     remActs.appendChild(remSave);
@@ -9405,6 +9487,7 @@
       Object.keys(templateFields).forEach(function (k) {
         if (savedTpl[k]) templateFields[k].value = savedTpl[k];
       });
+      reqTa.value = r.j.cert_requisites || "";
     });
     remSave.addEventListener("click", function () {
       remSave.disabled = true;
@@ -9415,6 +9498,7 @@
         notif_confirm: cbConfirm.checked,
         notif_reschedule: cbResched.checked, notif_cancel: cbCancel.checked,
         notif_birthday: cbBday.checked,
+        cert_requisites: reqTa.value,
         templates: templates,
       }).then(function (r) {
         remSave.disabled = false;

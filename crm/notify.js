@@ -284,6 +284,26 @@ function reviewRequestText(masterId) {
   return `Дякуємо, що завітали до Oliva 💚 Будемо вдячні, якщо поділитесь враженнями: ${link}`;
 }
 
+/* Текст з реквізитами для оплати замовленого сертифіката (кнопки
+   WhatsApp/Telegram/Viber/«Скопіювати» у картці замовлення). Реквізити
+   і сам шаблон власник вписує в CRM → Сповіщення; поки реквізитів нема —
+   повертаємо null, щоб персонал не надіслав клієнту текст без них. */
+const CERT_PAYMENT_DEFAULT =
+  "Добрий день, {ім'я}! Дякуємо за замовлення подарункового сертифіката Oliva 💚\n" +
+  "Сума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\n" +
+  "Після оплати, будь ласка, надішліть квитанцію в цей чат — ми одразу оформимо сертифікат.";
+function certPaymentText(cert) {
+  const req = db.prepare("SELECT value FROM app_settings WHERE key='cert_requisites'").get();
+  const requisites = req && req.value ? String(req.value).trim() : "";
+  if (!requisites) return null;
+  const rawName = String(cert.buyer_name || "").trim();
+  const name = rawName && rawName !== "—" && rawName !== "Гість" ? rawName : "";
+  const ph = { "{ім'я}": name || "", "{номер}": String(cert.code || ""), "{сума}": String(Math.round((cert.amount || 0) / 100)), "{реквізити}": requisites };
+  let text = customTemplate("cert_payment", ph) || CERT_PAYMENT_DEFAULT.split("{ім'я}").join(ph["{ім'я}"]).split("{сума}").join(ph["{сума}"]).split("{реквізити}").join(requisites);
+  /* без імені не лишаємо «Добрий день, !» */
+  return text.replace("Добрий день, !", "Добрий день!").replace(/,\s*!/g, "!");
+}
+
 /* Текст ручного нагадування про майбутній візит — той самий шаблон
    "Нагадування", що й автоматичні reminder_24h/reminder_2h (CRM →
    Сповіщення), але для кнопок WhatsApp/Telegram/Viber/SMS/«Скопіювати»
@@ -298,5 +318,5 @@ module.exports = {
   driver, DRIVER_NAME, STUDIO_ADDRESS,
   apptView, renderTemplate, queueNotification,
   flushQueued, flushBroadcasts, recordStatus, pollStatuses, sendDirect,
-  birthdayText, reviewRequestText, manualReminderText,
+  birthdayText, reviewRequestText, manualReminderText, certPaymentText,
 };
