@@ -83,7 +83,7 @@ router.get("/promo", function (req, res) {
   const services = [].concat(req.query.service || []).map(String);
   const amount = req.query.amount != null && req.query.amount !== "" ? Number(req.query.amount) : null;
   const r = require("./promos").check(req.query.code, scope, services, Number.isFinite(amount) ? amount : null);
-  res.json(r.ok ? { ok: true, discount: r.promo.discount, bonus: r.promo.bonus, service: r.promo.service, code: r.promo.code, min_sum: r.promo.min_sum } : { ok: false, error: r.error });
+  res.json(r.ok ? { ok: true, discount: r.promo.discount, bonus: r.promo.bonus, service: r.promo.service, code: r.promo.code, min_sum: r.promo.min_sum, pack_discounts: r.promo.pack_discounts } : { ok: false, error: r.error });
 });
 
 /* Сторінка абонементів: налаштування й послуги */

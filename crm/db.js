@@ -882,6 +882,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS promo_codes (
 )`);
 try { db.exec("ALTER TABLE certificates ADD COLUMN promo TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE promo_codes ADD COLUMN min_sum INTEGER"); } catch (e) {} // грн, мінімальна сума замовлення
+try { db.exec("ALTER TABLE promo_codes ADD COLUMN pack_discounts TEXT"); } catch (e) {} // JSON {\"5\":7,\"10\":13}: окремий % для пакетів абонемента
 /* Промокод онлайн-запису: щоб знижка не зникла, коли запис редагують у CRM */
 try { db.exec("ALTER TABLE appointments ADD COLUMN promo TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE appointments ADD COLUMN promo_pct INTEGER"); } catch (e) {}

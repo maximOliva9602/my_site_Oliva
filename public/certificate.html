@@ -1417,7 +1417,7 @@
         return;
       }
 
-      if (varBtn && activeSvc2) {
+      if (varBtn && !mstBtn && activeSvc2) {
         var vi = parseInt(varBtn.dataset.var);
         var variant2 = activeSvc2.variants[vi];
         wrap.querySelectorAll('[data-var]').forEach(function(b){ b.style.background = 'rgba(122,145,86,0.15)'; b.style.borderColor = 'rgba(122,145,86,0.3)'; });
@@ -1437,6 +1437,7 @@
         return;
       }
 
+      /* Кнопка виконавця теж має data-var, тож обробляємо її окремо від кнопок тривалості */
       if (mstBtn && activeSvc2) {
         var vi2 = parseInt(mstBtn.dataset.var);
         var mi2 = parseInt(mstBtn.dataset.mst);

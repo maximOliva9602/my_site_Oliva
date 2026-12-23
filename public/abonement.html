@@ -146,7 +146,8 @@
     /* знижка пакета з урахуванням промокоду (більша з двох) */
     function eff(p) {
       var ok = promo && (!promo.min_sum || price(chosen(), p).price >= promo.min_sum * 100);
-      return { sessions: p.sessions, discount: Math.max(p.discount, ok ? promo.discount : 0) };
+      var pd = promo && promo.pack_discounts ? (Number(promo.pack_discounts[String(p.sessions)]) || 0) : (promo ? promo.discount : 0);
+      return { sessions: p.sessions, discount: Math.max(p.discount, ok ? pd : 0) };
     }
     function applyPromo(silent) {
       var code = $("promo").value.trim(), msg = $("promoMsg"), service = chosen();
@@ -157,7 +158,7 @@
           if (r.ok) {
             promo = r;
             msg.className = "promo-msg ok";
-            msg.textContent = "Промокод застосовано" + (r.discount ? ": знижка " + r.discount + "%" : "") + (r.bonus ? " + " + r.bonus.replace(/^\+\s*/, "") : "") +
+            msg.textContent = "Промокод застосовано" + (r.pack_discounts ? ": " + Object.keys(r.pack_discounts).sort(function (a, b) { return a - b; }).map(function (k) { return k + " сеансів −" + r.pack_discounts[k] + "%"; }).join(", ") : (r.discount ? ": знижка " + r.discount + "%" : "")) + (r.bonus ? " + " + r.bonus.replace(/^\+\s*/, "") : "") +
               (r.min_sum ? " (на замовлення від " + money(r.min_sum * 100) + ")" : "");
           } else {
             promo = null;

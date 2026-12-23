@@ -89,7 +89,7 @@ function createOrder(d) {
     if (!pc.ok) return { ok: false, code: 400, error: "promo", message: pc.error };
     promo = pc.promo;
   }
-  const discount = Math.max(pack.discount, promo ? promo.discount : 0);
+  const discount = Math.max(pack.discount, promo ? require("./promos").packDiscount(promo, pack.sessions) : 0);
   const p = priceFor(service, { sessions: pack.sessions, discount: discount });
   const info = db.prepare(
     `INSERT INTO abon_orders (name,phone,service_id,service_name,sessions,full_price,discount,price,comment,status,created_at,promo,bonus)

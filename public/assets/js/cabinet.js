@@ -4956,6 +4956,9 @@
       '<label>На які послуги (можна кілька)</label><div class="sub" id="pcSvcSum" style="margin-bottom:6px;"></div>' +
       '<input type="text" id="pcSvcQ" placeholder="Пошук послуги…">' +
       '<div id="pcSvcList" style="max-height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px;padding:4px 10px;"></div>' +
+      '<div id="pcPacksBox" style="display:none;"><label>Знижка на абонементи за пакетами, % (необовʼязково)</label>' +
+        '<div class="sub" style="margin-bottom:6px;">Заповніть, щоб на абонементи діяла своя знижка за кількістю сеансів. Знижка вище за звичайну пакетну замінює її. «Знижка, %» вище тоді діє лише на сертифікати й запис.</div>' +
+        '<div id="pcPacks"></div></div>' +
       '<label>Бонус (необовʼязково)</label><input type="text" id="pcBonus" maxlength="200" placeholder="Напр. +1 паріння у фітобочці безкоштовно">' +
       '<label>Мінімальна сума замовлення, грн</label><input type="number" id="pcMin" min="1" placeholder="Будь-яка сума (напр. 2000)">' +
       '<label>Діє до (включно)</label><input type="date" id="pcExp">' +
@@ -4968,6 +4971,19 @@
     /* iOS малює поле дати ширшим за екран — обмежуємо явно */
     [].forEach.call(form.querySelectorAll("input:not([type=checkbox]),select"), function(x) { x.style.width = "100%"; x.style.maxWidth = "100%"; x.style.minWidth = "0"; x.style.boxSizing = "border-box"; x.style.display = "block"; });
     q("pcExp").style.webkitAppearance = "none"; q("pcExp").style.appearance = "none"; q("pcExp").style.minHeight = "44px";
+    /* пакети абонемента: окремий % на кожен */
+    var packInputs = {};
+    api("GET", "/api/public/abonement").then(function(res) {
+      var box = q("pcPacks");
+      ((res.j && res.j.packs) || []).forEach(function(pk) {
+        var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;align-items:center;margin:6px 0;";
+        var lab = document.createElement("span"); lab.style.cssText = "flex:1;"; lab.textContent = pk.sessions + " сеансів (зараз −" + pk.discount + "%)";
+        var inp = document.createElement("input"); inp.type = "number"; inp.min = "0"; inp.max = "90"; inp.placeholder = "%"; inp.style.cssText = "width:90px;";
+        packInputs[pk.sessions] = inp; row.appendChild(lab); row.appendChild(inp); box.appendChild(row);
+      });
+    });
+    function togglePacks() { q("pcPacksBox").style.display = /^(abonement|all|any)$/.test(q("pcScope").value) ? "block" : "none"; }
+    q("pcScope").addEventListener("change", togglePacks); togglePacks();
     /* послуги — базові назви з прайсу (без рівня й тривалості), разом з додатковими */
     var picked = {};
     function pickedList() { return Object.keys(picked).filter(function(k) { return picked[k]; }); }
@@ -5003,6 +5019,7 @@
           var item = el("div", "item"), info = el("div"); info.style.flex = "1";
           var t = el("div", "t", p.code + (p.active ? "" : " · вимкнено")); t.style.fontFamily = "monospace"; info.appendChild(t);
           info.appendChild(el("div", "sub", SC[p.scope] + (p.discount ? " · −" + p.discount + "%" : "") + (p.service ? " · лише: " + p.service.split("\n").join(", ") : "") + (p.min_sum ? " · від " + uahGroup(p.min_sum) + " грн" : "")));
+          if (p.pack_discounts) { try { var pdo = JSON.parse(p.pack_discounts); info.appendChild(el("div", "sub", "Абонементи: " + Object.keys(pdo).sort(function(a, b) { return a - b; }).map(function(k) { return k + " сеансів −" + pdo[k] + "%"; }).join(", "))); } catch (e) {} }
           if (p.bonus) info.appendChild(el("div", "sub", "🎁 " + p.bonus));
           info.appendChild(el("div", "sub", "Використано: " + p.uses + (p.max_uses ? " з " + p.max_uses : "") + (p.expires ? " · до " + ddmm(p.expires) + "." + p.expires.slice(0, 4) : "")));
           item.appendChild(info);
@@ -5019,9 +5036,9 @@
     q("pcAdd").addEventListener("click", function() {
       q("pcAdd").disabled = true; q("pcErr").textContent = "";
       api("POST", "/api/crm/promos", { code: q("pcCode").value, scope: q("pcScope").value, discount: q("pcDisc").value === "" ? 0 : Number(q("pcDisc").value),
-        services: pickedList(), bonus: q("pcBonus").value, expires: q("pcExp").value, max_uses: q("pcMax").value, min_sum: q("pcMin").value }).then(function(res) {
+        services: pickedList(), pack_discounts: (function() { var o = {}; Object.keys(packInputs).forEach(function(k) { if (packInputs[k].value !== "") o[k] = packInputs[k].value; }); return o; })(), bonus: q("pcBonus").value, expires: q("pcExp").value, max_uses: q("pcMax").value, min_sum: q("pcMin").value }).then(function(res) {
         q("pcAdd").disabled = false;
-        if (res.j && res.j.ok) { picked = {}; [].forEach.call(q("pcSvcList").querySelectorAll("input"), function(x) { x.checked = false; }); svcSummary(); q("pcCode").value = ""; q("pcBonus").value = ""; q("pcExp").value = ""; q("pcMax").value = ""; q("pcMin").value = ""; load(); }
+        if (res.j && res.j.ok) { picked = {}; [].forEach.call(q("pcSvcList").querySelectorAll("input"), function(x) { x.checked = false; }); svcSummary(); q("pcCode").value = ""; Object.keys(packInputs).forEach(function(k) { packInputs[k].value = ""; }); q("pcBonus").value = ""; q("pcExp").value = ""; q("pcMax").value = ""; q("pcMin").value = ""; load(); }
         else q("pcErr").textContent = (res.j && res.j.error) || "Помилка";
       });
     });

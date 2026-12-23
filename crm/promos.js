@@ -68,7 +68,21 @@ function check(code, scope, services, amountKop) {
   if (p.min_sum && amountKop != null && amountKop < p.min_sum * 100) {
     return { ok: false, error: MSG.minsum.replace("%s", String(p.min_sum).replace(/\B(?=(\d{3})+(?!\d))/g, " ")) };
   }
-  return { ok: true, promo: { code: p.code, discount: p.discount, bonus: p.bonus || "", service: p.service || "", min_sum: p.min_sum || 0 } };
+  return { ok: true, promo: { code: p.code, discount: p.discount, bonus: p.bonus || "", service: p.service || "", min_sum: p.min_sum || 0,
+    pack_discounts: parsePacks(p.pack_discounts) } };
+}
+
+function parsePacks(raw) {
+  try { const o = raw ? JSON.parse(raw) : null; return o && typeof o === "object" && Object.keys(o).length ? o : null; }
+  catch (e) { return null; }
+}
+
+/* Знижка промокоду для пакета абонемента: якщо задано окремі % за пакетами —
+   беремо їх (для пакета без свого % — 0, лишається звичайна знижка пакета),
+   інакше загальну знижку промокоду. */
+function packDiscount(promo, sessions) {
+  if (promo.pack_discounts) return Number(promo.pack_discounts[String(sessions)]) || 0;
+  return promo.discount;
 }
 
 /* Онлайн-запис: items = [{ name, price(коп) }] (основна послуга й додаткові).
@@ -103,7 +117,16 @@ function create(v) {
   const discount = Number(v.discount);
   if (!Number.isInteger(discount) || discount < 0 || discount > 90) return { ok: false, error: "Знижка: ціле число від 0 до 90" };
   const bonus = String(v.bonus || "").trim().slice(0, 200);
-  if (!discount && !bonus) return { ok: false, error: "Вкажіть знижку або бонус" };
+  const packs = {};
+  Object.keys(v.pack_discounts || {}).forEach(function (k) {
+    const raw = v.pack_discounts[k];
+    if (raw === "" || raw == null) return;
+    const n = Number(raw);
+    if (!/^\d{1,3}$/.test(k) || !Number.isInteger(n) || n < 0 || n > 90) { packs.__bad = 1; return; }
+    packs[k] = n;
+  });
+  if (packs.__bad) return { ok: false, error: "Знижка за пакет: ціле число від 0 до 90" };
+  if (!discount && !bonus && !Object.keys(packs).length) return { ok: false, error: "Вкажіть знижку або бонус" };
   const expires = String(v.expires || "").trim();
   if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) return { ok: false, error: "Некоректна дата" };
   const maxUses = v.max_uses === "" || v.max_uses == null ? null : Number(v.max_uses);
@@ -113,9 +136,9 @@ function create(v) {
   const service = svcList([].concat(v.services || v.service || []).join("\n")).slice(0, 100).join("\n").slice(0, 4000);
   if (db.prepare("SELECT 1 FROM promo_codes WHERE code=?").get(code)) return { ok: false, error: "Такий код уже є" };
   const info = db.prepare(
-    "INSERT INTO promo_codes (code,scope,discount,bonus,service,expires,max_uses,uses,active,created_at,min_sum) VALUES (?,?,?,?,?,?,?,0,1,?,?)"
-  ).run(code, scope, discount, bonus || null, service || null, expires || null, maxUses, Date.now(), minSum);
+    "INSERT INTO promo_codes (code,scope,discount,bonus,service,expires,max_uses,uses,active,created_at,min_sum,pack_discounts) VALUES (?,?,?,?,?,?,?,0,1,?,?,?)"
+  ).run(code, scope, discount, bonus || null, service || null, expires || null, maxUses, Date.now(), minSum, Object.keys(packs).length ? JSON.stringify(packs) : null);
   return { ok: true, id: info.lastInsertRowid };
 }
 
-module.exports = { check, quoteBooking, svcList, svcMatches, discounted, markUsed, list, create, catOf, normCode };
+module.exports = { packDiscount, check, quoteBooking, svcList, svcMatches, discounted, markUsed, list, create, catOf, normCode };
