@@ -8241,6 +8241,11 @@
           '<span id="mmBrThumb" style="position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none;"></span>' +
         '</label>' +
       '</div>' +
+      '<div style="border-top:1px solid #f0f2ee;padding:10px 0;">' +
+        '<div style="font-size:.88rem;font-weight:600;color:#1a2016;">⏱ Запис не раніше ніж через…</div>' +
+        '<div style="font-size:.75rem;color:#6a7a60;margin:4px 0 8px;">Скільки часу від «зараз» онлайн-запис закритий для цього майстра. Наприклад, якщо зараз 15:30 і обрано «2 год» — клієнти зможуть записатись від 17:30. Відлік іде сам, нічого зсувати не треба. Записи вручну з CRM це не обмежує.</div>' +
+        '<select id="mmLead"></select>' +
+      '</div>' +
       (m ? '<details id="mmSvc" style="border-top:1px solid #f0f2ee;padding:10px 0;">' +
         '<summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:#1a2016;">🧖 Послуги майстра</summary>' +
         '<div style="font-size:.75rem;color:#6a7a60;margin:8px 0;">Зніміть галочку — і на цю послугу до майстра не можна буде записатись</div>' +
@@ -8250,6 +8255,12 @@
       '<div class="err" id="mmErr"></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="mmCancel">Скасувати</button><button class="btn btn-primary" id="mmSave">Зберегти</button></div>'
     );
+    (function () {
+      var opts = [["", "Як у всіх (30 хв)"], ["0", "Без запасу — одразу"], ["60", "1 година"], ["90", "1,5 години"], ["120", "2 години"], ["180", "3 години"], ["240", "4 години"], ["360", "6 годин"], ["720", "12 годин"], ["1440", "24 години"]];
+      var cur = (m && m.lead_min != null) ? String(m.lead_min) : "";
+      if (!opts.some(function (o) { return o[0] === cur; })) opts.push([cur, cur + " хв"]);
+      $("mmLead").innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("");
+    })();
     var showOnSite = !m || m.show_on_site == null || !!m.show_on_site; // нові й старі без поля — за замовчуванням увімкнено
     if (m) {
       $("mmFirstName").value = m.name || "";
@@ -8331,7 +8342,8 @@
         can_see_phones: $("mmCanSeePhones").checked ? 1 : 0,
         show_on_site: $("mmShowOnSite").checked ? 1 : 0,
         can_edit_own_schedule: $("mmEditSchedule").checked ? 1 : 0,
-        can_set_breaks: $("mmBreaks").checked ? 1 : 0
+        can_set_breaks: $("mmBreaks").checked ? 1 : 0,
+        lead_min: $("mmLead").value === "" ? null : parseInt($("mmLead").value, 10)
       };
       if (m && svcLoaded) body.excluded_services = Object.keys(svcOff).filter(function (c) { return svcOff[c]; });
       var p = m ? api("PUT", "/api/crm/masters/" + m.id, body) : api("POST", "/api/crm/masters", body);

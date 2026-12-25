@@ -117,8 +117,14 @@ function freeSlots(masterId, date, durationMin, nowMs, branchId) {
   if (!win) return [];                            // вихідний або графіка немає
   const workStart = win.start, workEnd = win.end;
 
+  /* Запас часу від «зараз»: у майстра може бути свій (masters.lead_min), інакше
+     загальний. Рахуємо в хвилинах від початку сьогодні, тож запас у кілька годин
+     (чи більше доби) правильно переходить і на завтра. */
+  const mRow = db.prepare("SELECT lead_min FROM masters WHERE id=?").get(masterId);
+  const lead = (mRow && mRow.lead_min != null) ? mRow.lead_min : LEAD_MIN;
+  const dayOffset = Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(now.date + "T00:00:00Z")) / 86400000);
   let earliest = workStart;
-  if (date === now.date) earliest = Math.max(workStart, now.min + LEAD_MIN);
+  if (dayOffset === 0 || lead > 0) earliest = Math.max(workStart, now.min + lead - dayOffset * 1440);
 
   const blocked = blockedIntervals(masterId, date, branchId);
   return computeSlots(workStart, workEnd, blocked, durationMin, earliest);
