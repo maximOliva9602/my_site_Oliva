@@ -4823,6 +4823,8 @@
   var CERT_STATUS_LABEL = { ordered: "Не використаний", used: "Відпрацьовано", cancelled: "Скасовано" };
   var CERT_STATUS_CLASS = { ordered: "b-pending", used: "b-completed", cancelled: "b-cancelled" };
   /* Звідки сертифікат: замовлення з сайту, оформлення персоналом чи невідомо (старі записи) */
+  /* Не використаний, а термін дії (2 місяці з покупки) уже минув. */
+  function certExpired(c) { return c.status === "ordered" && !!c.expires_at && c.expires_at < Date.now(); }
   function certSource(c) {
     if (c.created_by === "Клієнт (замовлення на сайті)") return "site";
     return c.created_by ? "studio" : "";
@@ -5281,6 +5283,7 @@
     statusSel.innerHTML =
       '<option value="">Усі</option>' +
       '<option value="ordered">Ще не використані</option>' +
+      '<option value="expired">⏰ Прострочені, не використані</option>' +
       '<option value="src:site">🌐 Замовлені на сайті</option>' +
       '<option value="src:studio">🏬 Оформлені в студії</option>' +
       '<option value="used">Відпрацьовані</option>' +
@@ -5343,7 +5346,10 @@
         }
 
         var sel = statusSel.value;
-        var certs = !sel ? all : all.filter(function(c) { return sel.indexOf("src:") === 0 ? certSource(c) === sel.slice(4) : c.status === sel; });
+        var certs = !sel ? all : all.filter(function(c) {
+          if (sel === "expired") return certExpired(c);
+          return sel.indexOf("src:") === 0 ? certSource(c) === sel.slice(4) : c.status === sel;
+        });
         listEl.innerHTML = "";
         if (!certs.length) { listEl.appendChild(el("div", "empty", "Ще немає жодного запису")); return; }
         certs.forEach(function(c) { listEl.appendChild(certCard(c)); });
@@ -5419,6 +5425,7 @@
         ? (src === "site" ? "🌐 Замовлено на сайті" : src === "studio" ? "🏬 Оформлено в студії" : "Не використаний")
         : (CERT_STATUS_LABEL[c.status] || c.status);
       titleRow.appendChild(el("span", "badge " + (CERT_STATUS_CLASS[c.status] || ""), label));
+      if (certExpired(c)) titleRow.appendChild(el("span", "badge", "⏰ прострочений " + ddmm(ymdLocal(c.expires_at))));
       /* у відпрацьованих/скасованих статус займає мітку — джерело показуємо поруч */
       if (c.status !== "ordered" && src) titleRow.appendChild(el("span", "badge", src === "site" ? "🌐 з сайту" : "🏬 зі студії"));
       info.appendChild(titleRow);
