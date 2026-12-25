@@ -68,6 +68,14 @@ router.get("/branches", function (req, res) {
 });
 
 /* Перевірка промокоду: scope = abonement|certificate, service — назва(и) обраної послуги */
+/* Спливаюче оголошення на головній: віддаємо лише коли воно ввімкнене й має текст. */
+router.get("/popup", function (req, res) {
+  const p = require("./site-popup").load(db);
+  res.set("Cache-Control", "no-store");
+  if (!p.enabled || (!p.title && !p.text)) return res.json({ ok: true, enabled: false });
+  res.json({ ok: true, enabled: true, id: p.updated, title: p.title, text: p.text, btn: p.btn, target: p.target, promo: p.promo, seconds: p.seconds });
+});
+
 router.get("/promo", function (req, res) {
   /* Онлайн-запис: ids — основна послуга й додаткові, ціни беремо з бази */
   if (req.query.scope === "booking") {

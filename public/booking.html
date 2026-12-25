@@ -324,6 +324,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
 .svc-hit { position: absolute; top: 10px; left: 10px; background: rgba(217,185,120,0.92); color: #2b2113; font-size: .66rem; font-weight: 700; padding: 3px 10px; border-radius: 9px; }
 .svc-info { padding: 12px 12px 14px; }
 .svc-name { font-family: 'Playfair Display', serif; color: #F2EDE4; font-size: 1rem; line-height: 1.25; margin-bottom: 8px; }
+.svc-from { color: #c9a96e; font-size: .88rem; font-weight: 600; margin: -2px 0 8px; }
 .svc-meta { color: rgba(212,207,198,0.58); font-size: .8rem; }
 .svc-more { display: inline-block; color: var(--gold); font-size: .78rem; text-decoration: none; opacity: .92; }
 .svc-more:hover { text-decoration: underline; }
@@ -1443,6 +1444,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
         (c.img ? '<img class="svc-photo" src="' + thumb(c.img, 640) + '" alt="" loading="lazy" decoding="async" />' : '<div class="svc-photo-ph">' + (ICONS[cat] || "🌿") + '</div>') +
         (c.hit ? '<span class="svc-hit">' + tr("Хіт") + '</span>' : '') +
         '<div class="svc-info"><div class="svc-name">' + tr(cat) + '</div>' +
+          (c.min && c.min !== Infinity ? '<div class="svc-from">' + (curLang() === "uk" ? "від" : "from") + ' ' + tr(money(c.min)) + '</div>' : '') +
           /* Раніше «Детальніше» відкривало головну сторінку сайту — клієнт
              губив запис. Тепер опис розгортається прямо тут. */
           (c.desc || servicePageSlugs[cat]

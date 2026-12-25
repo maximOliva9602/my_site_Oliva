@@ -184,6 +184,9 @@
       st.pack = (j.packs[1] || j.packs[0]).sessions;
       $("form").hidden = false;
       render();
+      /* Перехід зі спливаючого оголошення: ?promo=КОД підставляється й перевіряється одразу */
+      var pc = new URLSearchParams(location.search).get("promo");
+      if (pc) { $("promo").value = pc.slice(0, 30).toUpperCase(); applyPromo(true); }
     }).catch(function () { $("off").hidden = false; });
     $("svc").addEventListener("change", function () { st.cat = this.value; render(); if (promo || $("promo").value.trim()) applyPromo(true); });
     $("promoBtn").addEventListener("click", function () { applyPromo(false); });

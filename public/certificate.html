@@ -1346,6 +1346,11 @@
   }
   document.getElementById('promoBtn').addEventListener('click', function () { applyCertPromo(false); });
   document.getElementById('inp-promo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCertPromo(false); } });
+  /* Перехід зі спливаючого оголошення: ?promo=КОД підставляється й перевіряється одразу */
+  (function () {
+    var pc = new URLSearchParams(location.search).get('promo');
+    if (pc) { document.getElementById('inp-promo').value = pc.slice(0, 30).toUpperCase(); applyCertPromo(true); }
+  })();
 
   function updateTotal(){
     var p1 = activeVariant ? activeVariant.price : 0;

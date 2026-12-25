@@ -3890,6 +3890,13 @@ router.post("/certificates", any, function (req, res) {
   }
 });
 
+router.get("/site-popup", owner, function (req, res) {
+  res.json({ ok: true, popup: require("./site-popup").load(db) });
+});
+router.put("/site-popup", owner, function (req, res) {
+  res.json({ ok: true, popup: require("./site-popup").save(db, req.body || {}) });
+});
+
 router.get("/certificates", any, function (req, res) {
   const q = clean(req.query.q, 100);
   let sql = "SELECT * FROM certificates WHERE 1=1";

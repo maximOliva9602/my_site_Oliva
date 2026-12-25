@@ -4941,6 +4941,49 @@
      ВКЛАДКА «АБОНЕМЕНТИ» (власник): усі абонементи, хто оформив, залишок,
      сума, відпрацьовано / ще відпрацювати (пропорційно: ціна × використано / всього)
      ============================================================ */
+  /* Спливаюче оголошення на головній сторінці сайту (текст, кнопка, промокод, секунди) */
+  function popupCard() {
+    var wrap = document.createElement("details");
+    wrap.style.cssText = "background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;";
+    var sum = document.createElement("summary"); sum.style.cssText = "cursor:pointer;font-weight:600;"; sum.textContent = "📣 Спливаюче оголошення на сайті";
+    wrap.appendChild(sum);
+    var body = el("div"); body.style.marginTop = "10px"; wrap.appendChild(body);
+    body.innerHTML =
+      '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній через пів секунди після входу, раз на добу для кожного відвідувача, і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="spOn" style="width:auto;"> Показувати на сайті</label>' +
+      '<label>Заголовок</label><input type="text" id="spTitle" maxlength="80" placeholder="Напр. Новорічна знижка 10%">' +
+      '<label>Текст</label><textarea id="spText" rows="3" maxlength="400" placeholder="Коротко: що за акція й до коли"></textarea>' +
+      '<label>Текст кнопки</label><input type="text" id="spBtn" maxlength="40" placeholder="Замовити сертифікат">' +
+      '<label>Куди веде кнопка</label><select id="spTarget"><option value="certificate">Подарункові сертифікати</option><option value="abonement">Абонементи</option><option value="booking">Онлайн-запис</option></select>' +
+      '<label>Промокод (необов\'язково — підставиться сам)</label><input type="text" id="spPromo" maxlength="30" style="text-transform:uppercase;" placeholder="Напр. NY2027">' +
+      '<label>Скільки секунд показувати</label><input type="number" id="spSec" min="3" max="60" value="10">' +
+      '<div class="err" id="spErr"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="spSave">Зберегти</button>' +
+      '<a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener" id="spView">Подивитись на сайті ↗</a></div>' +
+      '<div class="sub" id="spNote" style="margin-top:8px;"></div>';
+    var $s = function (id) { return body.querySelector("#" + id); };
+    api("GET", "/api/crm/site-popup").then(function (res) {
+      var p = (res.j && res.j.popup) || {};
+      $s("spOn").checked = !!p.enabled; $s("spTitle").value = p.title || ""; $s("spText").value = p.text || "";
+      $s("spBtn").value = p.btn || ""; $s("spTarget").value = p.target || "certificate";
+      $s("spPromo").value = p.promo || ""; $s("spSec").value = p.seconds || 10;
+      sum.textContent = "📣 Спливаюче оголошення на сайті" + (p.enabled ? " · увімкнено" : "");
+    });
+    $s("spSave").addEventListener("click", function () {
+      var btn = this; btn.disabled = true; $s("spErr").textContent = "";
+      api("PUT", "/api/crm/site-popup", {
+        enabled: $s("spOn").checked, title: $s("spTitle").value, text: $s("spText").value, btn: $s("spBtn").value,
+        target: $s("spTarget").value, promo: $s("spPromo").value, seconds: parseInt($s("spSec").value, 10) || 10
+      }).then(function (res) {
+        btn.disabled = false;
+        if (!res.j || !res.j.ok) { $s("spErr").textContent = "Не вдалося зберегти"; return; }
+        sum.textContent = "📣 Спливаюче оголошення на сайті" + (res.j.popup.enabled ? " · увімкнено" : "");
+        $s("spNote").textContent = "Збережено. Вікно покажеться всім заново, навіть тим, хто його вже бачив сьогодні.";
+      });
+    });
+    return wrap;
+  }
+
   /* Промокоди: онлайн-запис на послуги, абонементи й сертифікати */
   function promoCard() {
     var wrap = document.createElement("details");
@@ -5175,6 +5218,7 @@
     main.appendChild(abonOrdersCard());
     main.appendChild(abonPageCard());
     main.appendChild(promoCard());
+    main.appendChild(popupCard());
 
     var cards = el("div"); cards.style.cssText = "display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;";
     main.appendChild(cards);
