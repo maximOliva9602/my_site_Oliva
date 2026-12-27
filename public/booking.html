@@ -985,7 +985,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
   </div>
 </div>
 
-<script src="/assets/js/service-groups.js?v=6"></script>
+<script src="/assets/js/service-groups.js?v=7"></script>
 <script>
 (function () {
   var state = { group: null, category: null, master: null, service: null, date: "", start_min: null, extras: [], branch: null };
@@ -1042,7 +1042,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
      онлайн-запис розкладали послуги однаково. */
   var SG = window.OlivaServiceGroups;
   var GROUPS = SG.GROUPS, GROUP_MAP = SG.GROUP_MAP, CATEGORY_MAP = SG.CATEGORY_MAP;
-  var groupOf = SG.groupOf, resolveGroup = SG.resolveGroup;
+  var groupOf = SG.groupOf, resolveGroup = SG.resolveGroup, inGroup = SG.inGroup;
 
   function $(id) { return document.getElementById(id); }
   function money(kop) { return kop ? Math.round(kop / 100).toLocaleString("uk-UA") + " грн" : ""; }
@@ -1393,7 +1393,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
            обрав «Масажі» — одразу до послуг, без повторного «Оберіть філію»
            (власник: клієнт ходив по колу). Питаємо знову лише тоді, коли в
            обраній філії цієї групи послуг немає. */
-        if (state.branch && availServices().some(function(s) { return resolveGroup(s, parseName(s.name).cat) === g.key; })) {
+        if (state.branch && availServices().some(function(s) { return inGroup(s, parseName(s.name).cat, g.key); })) {
           renderCats(); goStep(2);
           return;
         }
@@ -1426,7 +1426,7 @@ a.back-site { display: inline-block; margin-top: 22px; color: var(--gold); text-
     var cats = {};
     availServices().forEach(function(s) {
       var p = parseName(s.name);
-      if (resolveGroup(s, p.cat) !== state.group) return;
+      if (!inGroup(s, p.cat, state.group)) return;
       if (!cats[p.cat]) cats[p.cat] = { min: Infinity, dur: null, img: null, hit: false, desc: "" };
       if (!cats[p.cat].desc && s.description) cats[p.cat].desc = s.description;
       if (s.price < cats[p.cat].min) { cats[p.cat].min = s.price; cats[p.cat].dur = p.dur || s.duration_min; }

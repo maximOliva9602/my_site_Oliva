@@ -393,6 +393,9 @@
             <option value="Додаткові послуги">Додаткові послуги</option>
           </select>
           <div class="svc-hint" id="svcCatHint"></div>
+          <label style="margin-top:12px;">Показувати також у розділах</label>
+          <div id="svcExtraGroups" style="display:flex;flex-wrap:wrap;gap:8px 18px;"></div>
+          <div class="svc-hint">Послуга з'явиться на сторінці запису і в основному розділі, і в позначених</div>
         </div>
         <div>
           <label>Опис</label>
@@ -745,7 +748,7 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/assets/js/service-groups.js?v=4"></script>
+<script src="/assets/js/service-groups.js?v=7"></script>
 <script>
 (function () {
   "use strict";
@@ -927,6 +930,17 @@
     base = (base || "").trim();
     var lvl = level ? " (" + level + ")" : "";
     return base + lvl + " " + (parseInt(dur, 10) || 0) + " хв";
+  }
+  var svcExtraBox = document.getElementById("svcExtraGroups");
+  function renderSvcExtraGroups(value) {
+    var on = String(value || "").split(","), SG = window.OlivaServiceGroups;
+    svcExtraBox.innerHTML = (SG ? SG.GROUPS : []).map(function (g) {
+      return '<label style="display:inline-flex;align-items:center;gap:7px;margin:0;text-transform:none;letter-spacing:0;cursor:pointer;">' +
+        '<input type="checkbox" value="' + g.key + '" style="width:auto;margin:0;"' + (on.indexOf(g.key) !== -1 ? " checked" : "") + '> ' + g.name + '</label>';
+    }).join("");
+  }
+  function svcExtraValue() {
+    return Array.prototype.map.call(svcExtraBox.querySelectorAll("input:checked"), function (i) { return i.value; }).join(",");
   }
   function updateSvcCatHint() {
     var SG = window.OlivaServiceGroups;
@@ -1272,6 +1286,7 @@
     var base = svc ? (parsed ? parsed.cat : svc.name) : '';
     svcName.value     = base;
     svcCategory.value = svc ? canonicalCategory(svc.category, svc.name) : '';
+    renderSvcExtraGroups(svc ? svc.extra_groups : '');
     svcDesc.value     = svc ? (svc.description || '') : '';
     svcImgUrl.value   = svc ? (svc.image_url || '') : '';
     var svcUploadBtnEl = document.getElementById('svcUploadBtn');
@@ -1326,6 +1341,7 @@
     var category    = svcCategory.value.trim();
     var description = svcDesc.value.trim();
     var image_url   = svcImgUrl.value.trim();
+    var extra_groups = svcExtraValue();
 
     /* Кожна заповнена клітинка матриці — окрема послуга: з існуючим id
        оновлюємо (PUT), без id створюємо (POST). Клітинка, яка мала
@@ -1342,7 +1358,7 @@
           anyFilled = true;
           var body = {
             name: composeSvcName(base, lv, dur), category: category, description: description,
-            image_url: image_url, price: Math.round(cell.price * 100), duration_min: dur
+            image_url: image_url, extra_groups: extra_groups, price: Math.round(cell.price * 100), duration_min: dur
           };
           jobs.push(cell.id
             ? fetch('/api/admin/services/' + cell.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

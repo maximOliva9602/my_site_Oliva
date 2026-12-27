@@ -4949,7 +4949,7 @@
     wrap.appendChild(sum);
     var body = el("div"); body.style.marginTop = "10px"; wrap.appendChild(body);
     body.innerHTML =
-      '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній через пів секунди після входу, раз на добу для кожного відвідувача, і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
+      '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній за мить після входу, раз на добу для кожного відвідувача, і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
       '<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="spOn" style="width:auto;"> Показувати на сайті</label>' +
       '<label>Заголовок</label><input type="text" id="spTitle" maxlength="80" placeholder="Напр. Новорічна знижка 10%">' +
       '<label>Текст</label><textarea id="spText" rows="3" maxlength="400" placeholder="Коротко: що за акція й до коли"></textarea>' +
@@ -9518,13 +9518,13 @@
     reqTa.style.cssText = "display:block;margin:10px 0 0;padding:8px 10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-size:.74rem;color:var(--text);line-height:1.4;font-family:inherit;width:100%;box-sizing:border-box;resize:vertical;";
     payRow.appendChild(reqTa);
     var payTa = document.createElement("textarea");
-    payTa.value = "Добрий день, {ім'я}! Дякуємо за замовлення подарункового сертифіката Oliva 💚\nСума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\nПісля оплати, будь ласка, надішліть квитанцію в цей чат — ми одразу оформимо сертифікат.";
+    payTa.value = "Добрий день, {ім'я}! Дякуємо за замовлення подарункового сертифіката Oliva 💚\nНомер сертифіката: № {номер}\nСума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\nПісля оплати, будь ласка, надішліть квитанцію в цей чат — ми одразу оформимо сертифікат.";
     payTa.rows = 7; payTa.maxLength = 1200;
     payTa.style.cssText = reqTa.style.cssText;
     payRow.appendChild(payTa);
     var payHint = el("div", "");
     payHint.style.cssText = "margin:5px 0 0;font-size:.68rem;color:var(--text-dim);";
-    payHint.textContent = "Верхнє поле — самі реквізити. Нижнє — текст повідомлення, змінні: {ім'я}, {номер}, {сума}, {реквізити}";
+    payHint.textContent = "Верхнє поле — самі реквізити. Нижнє — текст повідомлення, змінні: {ім'я}, {номер}, {сума}, {реквізити}. Номер сертифіката додається сам, навіть якщо {номер} у тексті немає";
     payRow.appendChild(payHint);
     templateFields.cert_payment = payTa;
     remCard.appendChild(payRow);

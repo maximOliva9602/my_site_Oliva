@@ -1036,6 +1036,11 @@ app.get("/api/services", function (req, res) {
 });
 
 /* ---- Послуги (адмін) ---- */
+function cleanGroups(v) {
+  var ok = ["general", "spa2", "spa1", "body", "extra"];
+  var list = (Array.isArray(v) ? v : String(v || "").split(",")).filter(function (k, i, a) { return ok.indexOf(k) !== -1 && a.indexOf(k) === i; });
+  return list.join(",") || null;
+}
 function cleanSvc(s, max) { return String(s == null ? "" : s).slice(0, max || 200).trim() || null; }
 
 app.get("/api/admin/services", requireAdmin, function (req, res) {
@@ -1048,8 +1053,8 @@ app.post("/api/admin/services", requireAdmin, function (req, res) {
   var dur = parseInt(d.duration_min, 10);
   if (!name || !(dur > 0)) return res.status(400).json({ ok: false, error: "name+duration required" });
   var info = db.prepare(
-    "INSERT INTO services (name,duration_min,price,category,description,image_url,active,sort_order,created_at) VALUES (?,?,?,?,?,?,1,?,?)"
-  ).run(name, dur, parseInt(d.price, 10) || 0, cleanSvc(d.category, 100), cleanSvc(d.description, 1000), cleanSvc(d.image_url, 500), parseInt(d.sort_order, 10) || 0, Date.now());
+    "INSERT INTO services (name,duration_min,price,category,description,image_url,extra_groups,active,sort_order,created_at) VALUES (?,?,?,?,?,?,?,1,?,?)"
+  ).run(name, dur, parseInt(d.price, 10) || 0, cleanSvc(d.category, 100), cleanSvc(d.description, 1000), cleanSvc(d.image_url, 500), cleanGroups(d.extra_groups), parseInt(d.sort_order, 10) || 0, Date.now());
   res.json({ ok: true, id: info.lastInsertRowid });
 });
 app.put("/api/admin/services/:id", requireAdmin, function (req, res) {
@@ -1058,7 +1063,7 @@ app.put("/api/admin/services/:id", requireAdmin, function (req, res) {
   if (!s) return res.status(404).json({ ok: false });
   var d = req.body || {};
   db.prepare(
-    "UPDATE services SET name=?,duration_min=?,price=?,category=?,description=?,image_url=?,sort_order=?,featured=?,in_carousel=?,cert_who=? WHERE id=?"
+    "UPDATE services SET name=?,duration_min=?,price=?,category=?,description=?,image_url=?,sort_order=?,featured=?,in_carousel=?,cert_who=?,extra_groups=? WHERE id=?"
   ).run(
     d.name !== undefined ? (cleanSvc(d.name, 150) || s.name) : s.name,
     d.duration_min !== undefined ? (parseInt(d.duration_min, 10) || s.duration_min) : s.duration_min,
@@ -1070,6 +1075,7 @@ app.put("/api/admin/services/:id", requireAdmin, function (req, res) {
     d.featured !== undefined ? (parseInt(d.featured, 10) ? 1 : 0) : (s.featured || 0),
     d.in_carousel !== undefined ? (parseInt(d.in_carousel, 10) ? 1 : 0) : (s.in_carousel || 0),
     d.cert_who !== undefined ? ([1, 2].indexOf(parseInt(d.cert_who, 10)) !== -1 ? parseInt(d.cert_who, 10) : 0) : (s.cert_who || 0),
+    d.extra_groups !== undefined ? cleanGroups(d.extra_groups) : s.extra_groups,
     id
   );
   res.json({ ok: true });

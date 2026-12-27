@@ -448,6 +448,8 @@ try { db.exec("ALTER TABLE masters ADD COLUMN pay_percent_subscription REAL"); }
    сайту (лендінг, онлайн-запис), лишивши його активним у CRM (записи,
    графік, зарплата й далі працюють як завжди). */
 try { db.exec("ALTER TABLE masters ADD COLUMN show_on_site INTEGER NOT NULL DEFAULT 1"); } catch(e) {}
+/* Додаткові розділи онлайн-запису, де теж показувати послугу: ключі груп через кому (general,spa2…) */
+try { db.exec("ALTER TABLE services ADD COLUMN extra_groups TEXT"); } catch(e) {}
 /* Індивідуальний запас часу для онлайн-запису: майстер доступний клієнтам не раніше ніж
    через N хв від «зараз». NULL = загальне значення (LEAD_MIN, 30 хв). */
 try { db.exec("ALTER TABLE masters ADD COLUMN lead_min INTEGER"); } catch(e) {}

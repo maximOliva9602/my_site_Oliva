@@ -290,7 +290,7 @@ function reviewRequestText(masterId) {
    повертаємо null, щоб персонал не надіслав клієнту текст без них. */
 const CERT_PAYMENT_DEFAULT =
   "Добрий день, {ім'я}! Дякуємо за замовлення подарункового сертифіката Oliva 💚\n" +
-  "Сума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\n" +
+  "Номер сертифіката: № {номер}\nСума до оплати: {сума} грн\n\nРеквізити для оплати:\n{реквізити}\n\n" +
   "Після оплати, будь ласка, надішліть квитанцію в цей чат — ми одразу оформимо сертифікат.";
 function certPaymentText(cert) {
   const req = db.prepare("SELECT value FROM app_settings WHERE key='cert_requisites'").get();
@@ -299,7 +299,17 @@ function certPaymentText(cert) {
   const rawName = String(cert.buyer_name || "").trim();
   const name = rawName && rawName !== "—" && rawName !== "Гість" ? rawName : "";
   const ph = { "{ім'я}": name || "", "{номер}": String(cert.code || ""), "{сума}": String(Math.round((cert.amount || 0) / 100)), "{реквізити}": requisites };
-  let text = customTemplate("cert_payment", ph) || CERT_PAYMENT_DEFAULT.split("{ім'я}").join(ph["{ім'я}"]).split("{сума}").join(ph["{сума}"]).split("{реквізити}").join(requisites);
+  const saved = db.prepare("SELECT value FROM app_settings WHERE key='tpl_cert_payment'").get();
+  let text = (saved && saved.value) || CERT_PAYMENT_DEFAULT;
+  /* Номер має бути в кожному повідомленні. Якщо у збереженому власником
+     тексті змінної {номер} нема — додаємо рядок перед сумою (або в кінець). */
+  if (text.indexOf("{номер}") === -1) {
+    const lines = text.split("\n");
+    const i = lines.findIndex(function (l) { return l.indexOf("{сума}") !== -1; });
+    lines.splice(i === -1 ? lines.length : i, 0, "Номер сертифіката: № {номер}");
+    text = lines.join("\n");
+  }
+  Object.keys(ph).forEach(function (k) { text = text.split(k).join(ph[k]); });
   /* без імені не лишаємо «Добрий день, !» */
   return text.replace("Добрий день, !", "Добрий день!").replace(/,\s*!/g, "!");
 }

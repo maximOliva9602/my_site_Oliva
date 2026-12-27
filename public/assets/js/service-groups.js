@@ -94,6 +94,13 @@
     return "extra";
   }
 
+  /* Чи показувати послугу в розділі key: основний розділ або один із
+     додаткових, які власник позначив в адмінці (services.extra_groups). */
+  function inGroup(s, parsedCat, key) {
+    return resolveGroup(s, parsedCat) === key ||
+      String(s.extra_groups || "").split(",").indexOf(key) !== -1;
+  }
+
   function parseName(name) {
     var lm = name.match(/\((Топ Майстер|Майстер|Експерт)\)/);
     var level = lm ? lm[1] : null;
@@ -120,6 +127,6 @@
 
   global.OlivaServiceGroups = {
     GROUPS: GROUPS, GROUP_MAP: GROUP_MAP, CATEGORY_MAP: CATEGORY_MAP,
-    parseName: parseName, groupOf: groupOf, resolveGroup: resolveGroup
+    parseName: parseName, groupOf: groupOf, resolveGroup: resolveGroup, inGroup: inGroup
   };
 })(window);
