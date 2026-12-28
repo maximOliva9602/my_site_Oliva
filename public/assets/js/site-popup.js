@@ -1,20 +1,11 @@
 /* Спливаюче оголошення зі знижкою/новиною (налаштовує власник у CRM → Абонементи → «Спливаюче оголошення»).
-   Показується раз на добу кожному відвідувачу (і знову, коли власник змінив текст), сам зникає
+   Показується при кожному відкритті чи оновленні головної (прохання власника), сам зникає
    через задану кількість секунд, є кнопка переходу та хрестик. */
 (function () {
-  var KEY = "oliva_popup_seen";
   var URLS = { certificate: "/certificate", abonement: "/abonement", booking: "/booking" };
   fetch("/api/public/popup").then(function (r) { return r.json(); }).then(function (p) {
     if (!p || !p.enabled) return;
-    var stamp = String(p.id), today = new Date().toISOString().slice(0, 10);
-    try {
-      var seen = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (seen && seen.id === stamp && seen.day === today) return;
-    } catch (e) {}
-    function go() {
-      try { localStorage.setItem(KEY, JSON.stringify({ id: stamp, day: today })); } catch (e) {}
-      show(p);
-    }
+    function go() { show(p); }
     setTimeout(function () {
       if (!p.image) return go();
       /* спершу довантажуємо картинку, щоб таймер не йшов на порожньому вікні */

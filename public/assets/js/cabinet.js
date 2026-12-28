@@ -4949,7 +4949,7 @@
     wrap.appendChild(sum);
     var body = el("div"); body.style.marginTop = "10px"; wrap.appendChild(body);
     body.innerHTML =
-      '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній за мить після входу, раз на добу для кожного відвідувача, і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
+      '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній за мить після кожного відкриття чи оновлення сторінки і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
       '<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="spOn" style="width:auto;"> Показувати на сайті</label>' +
       '<label>Готовий банер (зображення, необов\'язково)</label>' +
       '<div id="spImgBox" style="display:none;margin-bottom:8px;"><img id="spImg" alt="Банер" style="display:block;max-width:180px;max-height:260px;border-radius:10px;border:1px solid var(--line);margin-bottom:6px;"><button type="button" class="btn btn-ghost btn-sm" id="spImgDel">✕ Прибрати зображення</button></div>' +
@@ -5009,7 +5009,7 @@
         btn.disabled = false;
         if (!res.j || !res.j.ok) { $s("spErr").textContent = "Не вдалося зберегти"; return; }
         sum.textContent = "📣 Спливаюче оголошення на сайті" + (res.j.popup.enabled ? " · увімкнено" : "");
-        $s("spNote").textContent = "Збережено. Вікно покажеться всім заново, навіть тим, хто його вже бачив сьогодні.";
+        $s("spNote").textContent = "Збережено. Щоб побачити, оновіть головну сторінку сайту.";
       });
     });
     return wrap;
