@@ -72,8 +72,8 @@ router.get("/branches", function (req, res) {
 router.get("/popup", function (req, res) {
   const p = require("./site-popup").load(db);
   res.set("Cache-Control", "no-store");
-  if (!p.enabled || (!p.title && !p.text)) return res.json({ ok: true, enabled: false });
-  res.json({ ok: true, enabled: true, id: p.updated, title: p.title, text: p.text, btn: p.btn, target: p.target, promo: p.promo, seconds: p.seconds });
+  if (!p.enabled || (!p.title && !p.text && !p.image)) return res.json({ ok: true, enabled: false });
+  res.json({ ok: true, enabled: true, id: p.updated, title: p.title, text: p.text, btn: p.btn, target: p.target, promo: p.promo, seconds: p.seconds, image: p.image });
 });
 
 router.get("/promo", function (req, res) {

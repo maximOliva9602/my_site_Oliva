@@ -10,9 +10,19 @@
     try {
       var seen = JSON.parse(localStorage.getItem(KEY) || "null");
       if (seen && seen.id === stamp && seen.day === today) return;
-      localStorage.setItem(KEY, JSON.stringify({ id: stamp, day: today }));
     } catch (e) {}
-    setTimeout(function () { show(p); }, 1500);
+    function go() {
+      try { localStorage.setItem(KEY, JSON.stringify({ id: stamp, day: today })); } catch (e) {}
+      show(p);
+    }
+    setTimeout(function () {
+      if (!p.image) return go();
+      /* спершу довантажуємо картинку, щоб таймер не йшов на порожньому вікні */
+      var im = new Image();
+      im.onload = go;
+      im.onerror = function () { p.image = ""; if (p.title || p.text) go(); };
+      im.src = p.image;
+    }, 1500);
   }).catch(function () {});
 
   function esc(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -22,7 +32,7 @@
     if (p.promo) href += (href.indexOf("?") === -1 ? "?" : "&") + "promo=" + encodeURIComponent(p.promo);
     var st = document.createElement("style");
     st.textContent =
-      ".opop{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.55);opacity:0;transition:opacity .35s}" +
+      ".opop{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.55);opacity:0;transition:opacity .35s}" +
       ".opop.on{opacity:1}" +
       ".opop-card{position:relative;width:100%;max-width:380px;background:#171a14;color:#f3efe6;border:1px solid rgba(201,169,110,.45);border-radius:20px;padding:30px 24px 22px;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.55);transform:translateY(14px);transition:transform .35s;overflow:hidden}" +
       ".opop.on .opop-card{transform:none}" +
@@ -32,11 +42,19 @@
       ".opop-code{display:inline-block;margin:10px 0 2px;padding:6px 14px;border:1px dashed rgba(201,169,110,.7);border-radius:10px;font-family:monospace;letter-spacing:.08em;color:#e8d4a0}" +
       ".opop-b{display:block;margin-top:16px;padding:13px 18px;border-radius:14px;background:#7a9156;color:#fff;font-weight:600;text-decoration:none;font-size:1rem}" +
       ".opop-n{display:block;margin:10px auto 0;border:0;background:transparent;color:#a9a392;font-size:.88rem;cursor:pointer;text-decoration:underline}" +
+      ".opop-card.img{width:auto;max-width:min(92vw,460px);padding:0;background:#141d1a;line-height:0}" +
+      ".opop-card.img img{display:block;width:auto;height:auto;max-width:100%;max-height:82vh;max-height:82dvh}" +
+      ".opop-card.img .opop-x{top:10px;right:10px;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;z-index:2}" +
       ".opop-bar{position:absolute;left:0;bottom:0;height:3px;background:#c9a96e;width:100%;transform-origin:left;transition:transform linear}";
     document.head.appendChild(st);
     var o = document.createElement("div");
     o.className = "opop"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true");
-    o.innerHTML =
+    o.innerHTML = p.image ?
+      '<div class="opop-card img">' +
+        '<button type="button" class="opop-x" aria-label="Закрити">×</button>' +
+        '<a href="' + esc(href) + '"><img src="' + esc(p.image) + '" alt="' + esc(p.title || p.btn) + '"></a>' +
+        '<div class="opop-bar"></div>' +
+      '</div>' :
       '<div class="opop-card">' +
         '<button type="button" class="opop-x" aria-label="Закрити">×</button>' +
         (p.title ? '<h2 class="opop-t">' + esc(p.title) + '</h2>' : '') +
@@ -60,7 +78,7 @@
     });
     timer = setTimeout(close, p.seconds * 1000);
     o.querySelector(".opop-x").addEventListener("click", close);
-    o.querySelector(".opop-n").addEventListener("click", close);
+    var no = o.querySelector(".opop-n"); if (no) no.addEventListener("click", close);
     o.addEventListener("click", function (e) { if (e.target === o) close(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
   }

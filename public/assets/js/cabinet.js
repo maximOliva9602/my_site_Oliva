@@ -4951,6 +4951,10 @@
     body.innerHTML =
       '<div class="sub" style="margin-bottom:8px;">Вікно з\'являється на головній за мить після входу, раз на добу для кожного відвідувача, і саме зникає. Є кнопка переходу та «Не зараз».</div>' +
       '<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="spOn" style="width:auto;"> Показувати на сайті</label>' +
+      '<label>Готовий банер (зображення, необов\'язково)</label>' +
+      '<div id="spImgBox" style="display:none;margin-bottom:8px;"><img id="spImg" alt="Банер" style="display:block;max-width:180px;max-height:260px;border-radius:10px;border:1px solid var(--line);margin-bottom:6px;"><button type="button" class="btn btn-ghost btn-sm" id="spImgDel">✕ Прибрати зображення</button></div>' +
+      '<input type="file" id="spFile" accept="image/*">' +
+      '<div class="sub" style="margin:4px 0 8px;">Якщо є зображення, клієнт бачить лише його та хрестик. Натискання будь-де на зображенні відкриває сторінку, обрану нижче, тому «Не зараз» на ньому не малюйте. Найкраще вертикальне, 1080×1350.</div>' +
       '<label>Заголовок</label><input type="text" id="spTitle" maxlength="80" placeholder="Напр. Новорічна знижка 10%">' +
       '<label>Текст</label><textarea id="spText" rows="3" maxlength="400" placeholder="Коротко: що за акція й до коли"></textarea>' +
       '<label>Текст кнопки</label><input type="text" id="spBtn" maxlength="40" placeholder="Замовити сертифікат">' +
@@ -4962,18 +4966,45 @@
       '<a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener" id="spView">Подивитись на сайті ↗</a></div>' +
       '<div class="sub" id="spNote" style="margin-top:8px;"></div>';
     var $s = function (id) { return body.querySelector("#" + id); };
+    var spImage = "", spBusy = false;
+    function showSpImg() { $s("spImgBox").style.display = spImage ? "" : "none"; if (spImage) $s("spImg").src = spImage; else $s("spImg").removeAttribute("src"); }
+    $s("spImgDel").addEventListener("click", function () { spImage = ""; $s("spFile").value = ""; showSpImg(); $s("spNote").textContent = "Зображення прибрано. Натисніть «Зберегти»."; });
+    $s("spFile").addEventListener("change", function () {
+      var file = this.files[0]; if (!file) return;
+      function done(err) { spBusy = false; $s("spSave").disabled = false; $s("spErr").textContent = err || ""; }
+      spBusy = true; $s("spSave").disabled = true; $s("spNote").textContent = ""; $s("spErr").textContent = "Завантаження зображення…";
+      var reader = new FileReader();
+      reader.onerror = function () { done("Не вдалося прочитати файл"); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { done("Це не схоже на зображення. Спробуйте JPG або PNG."); };
+        img.onload = function () {
+          var k = Math.min(1, 1080 / img.width, 1600 / img.height), cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+          var cx = cv.getContext("2d"); cx.fillStyle = "#141d1a"; cx.fillRect(0, 0, cv.width, cv.height);
+          cx.drawImage(img, 0, 0, cv.width, cv.height);
+          api("POST", "/api/admin/upload-image", { dataUrl: cv.toDataURL("image/jpeg", 0.88), ext: "jpg" }).then(function (r) {
+            if (!r.j || !r.j.ok) return done("Не вдалося завантажити зображення");
+            spImage = r.j.url; showSpImg(); done(); $s("spNote").textContent = "Зображення завантажено. Натисніть «Зберегти».";
+          }, function () { done("Не вдалося завантажити зображення"); });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
     api("GET", "/api/crm/site-popup").then(function (res) {
       var p = (res.j && res.j.popup) || {};
       $s("spOn").checked = !!p.enabled; $s("spTitle").value = p.title || ""; $s("spText").value = p.text || "";
       $s("spBtn").value = p.btn || ""; $s("spTarget").value = p.target || "certificate";
       $s("spPromo").value = p.promo || ""; $s("spSec").value = p.seconds || 10;
+      if (!spImage && !spBusy) { spImage = p.image || ""; showSpImg(); }
       sum.textContent = "📣 Спливаюче оголошення на сайті" + (p.enabled ? " · увімкнено" : "");
     });
     $s("spSave").addEventListener("click", function () {
       var btn = this; btn.disabled = true; $s("spErr").textContent = "";
       api("PUT", "/api/crm/site-popup", {
         enabled: $s("spOn").checked, title: $s("spTitle").value, text: $s("spText").value, btn: $s("spBtn").value,
-        target: $s("spTarget").value, promo: $s("spPromo").value, seconds: parseInt($s("spSec").value, 10) || 10
+        target: $s("spTarget").value, promo: $s("spPromo").value, seconds: parseInt($s("spSec").value, 10) || 10, image: spImage
       }).then(function (res) {
         btn.disabled = false;
         if (!res.j || !res.j.ok) { $s("spErr").textContent = "Не вдалося зберегти"; return; }
