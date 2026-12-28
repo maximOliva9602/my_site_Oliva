@@ -1,13 +1,14 @@
 /* Спливаюче оголошення на головній сторінці (налаштовує власник у CRM).
    Зберігається одним JSON у app_settings.site_popup. */
 const KEY = "site_popup";
-const DEFAULTS = { enabled: false, title: "", text: "", btn: "Перейти", target: "certificate", promo: "", seconds: 10, image: "" };
+const DEFAULTS = { enabled: false, title: "", text: "", btn: "Перейти", target: "certificate", promo: "", seconds: 10, image: "", buttons: [] };
 
 function clip(v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n); }
 
 function normalize(d) {
   d = d || {};
-  const target = ["certificate", "abonement", "booking"].indexOf(d.target) !== -1 ? d.target : "certificate";
+  const page = function (t) { return ["certificate", "abonement", "booking"].indexOf(t) !== -1 ? t : "certificate"; };
+  const target = page(d.target);
   let sec = parseInt(d.seconds, 10);
   if (!(sec >= 3)) sec = 10;
   if (sec > 60) sec = 60;
@@ -19,6 +20,10 @@ function normalize(d) {
     target: target,
     promo: clip(d.promo, 30).toUpperCase().replace(/[^A-Z0-9А-ЯІЇЄҐ_-]/g, ""),
     seconds: sec,
+    /* до двох кнопок поверх зображення, кожна зі своєю сторінкою */
+    buttons: (Array.isArray(d.buttons) ? d.buttons : []).slice(0, 2)
+      .map(function (b) { return { text: clip(b && b.text, 40), target: page(b && b.target) }; })
+      .filter(function (b) { return b.text; }),
     /* готовий банер-картинка: лише файли, завантажені через CRM */
     image: /^\/api\/blog-img\/[a-z0-9]+\.[a-z0-9]+$/i.test(String(d.image || "")) ? String(d.image) : "",
   };

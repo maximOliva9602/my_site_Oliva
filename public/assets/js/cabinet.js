@@ -4954,11 +4954,14 @@
       '<label>Готовий банер (зображення, необов\'язково)</label>' +
       '<div id="spImgBox" style="display:none;margin-bottom:8px;"><img id="spImg" alt="Банер" style="display:block;max-width:180px;max-height:260px;border-radius:10px;border:1px solid var(--line);margin-bottom:6px;"><button type="button" class="btn btn-ghost btn-sm" id="spImgDel">✕ Прибрати зображення</button></div>' +
       '<input type="file" id="spFile" accept="image/*">' +
-      '<div class="sub" style="margin:4px 0 8px;">Якщо є зображення, клієнт бачить лише його та хрестик. Натискання будь-де на зображенні відкриває сторінку, обрану нижче, тому «Не зараз» на ньому не малюйте. Найкраще вертикальне, 1080×1350.</div>' +
+      '<div class="sub" style="margin:4px 0 8px;">Якщо є зображення, клієнт бачить його, хрестик і кнопки, додані нижче. Самі кнопки та «Не зараз» на зображенні не малюйте. Найкраще вертикальне, 1080×1350.</div>' +
+      '<label>Кнопка 1 на зображенні (порожньо — без кнопки)</label><input type="text" id="spB1" maxlength="40" placeholder="Замовити сертифікат"><select id="spT1" style="margin-top:6px;"><option value="certificate">Подарункові сертифікати</option><option value="abonement">Абонементи</option><option value="booking">Онлайн-запис</option></select>' +
+      '<label>Кнопка 2 на зображенні (порожньо — без кнопки)</label><input type="text" id="spB2" maxlength="40" placeholder="Абонемент зі знижкою"><select id="spT2" style="margin-top:6px;"><option value="certificate">Подарункові сертифікати</option><option value="abonement">Абонементи</option><option value="booking">Онлайн-запис</option></select>' +
+      '<div class="sub" style="margin:4px 0 8px;">Кнопки стоять унизу зображення. Промокод підставиться на сторінці кожної з них.</div>' +
       '<label>Заголовок</label><input type="text" id="spTitle" maxlength="80" placeholder="Напр. Новорічна знижка 10%">' +
       '<label>Текст</label><textarea id="spText" rows="3" maxlength="400" placeholder="Коротко: що за акція й до коли"></textarea>' +
-      '<label>Текст кнопки</label><input type="text" id="spBtn" maxlength="40" placeholder="Замовити сертифікат">' +
-      '<label>Куди веде кнопка</label><select id="spTarget"><option value="certificate">Подарункові сертифікати</option><option value="abonement">Абонементи</option><option value="booking">Онлайн-запис</option></select>' +
+      '<label>Текст кнопки (для оголошення без зображення)</label><input type="text" id="spBtn" maxlength="40" placeholder="Замовити сертифікат">' +
+      '<label>Куди веде ця кнопка та натискання на саме зображення</label><select id="spTarget"><option value="certificate">Подарункові сертифікати</option><option value="abonement">Абонементи</option><option value="booking">Онлайн-запис</option></select>' +
       '<label>Промокод (необов\'язково — підставиться сам)</label><input type="text" id="spPromo" maxlength="30" style="text-transform:uppercase;" placeholder="Напр. NY2027">' +
       '<label>Скільки секунд показувати</label><input type="number" id="spSec" min="3" max="60" value="10">' +
       '<div class="err" id="spErr"></div>' +
@@ -4966,6 +4969,9 @@
       '<a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener" id="spView">Подивитись на сайті ↗</a></div>' +
       '<div class="sub" id="spNote" style="margin-top:8px;"></div>';
     var $s = function (id) { return body.querySelector("#" + id); };
+    /* поля одне під одним і на комп'ютері */
+    [].forEach.call(body.querySelectorAll("label"), function (l) { if (!l.querySelector("input")) l.style.cssText = "display:block;margin:12px 0 4px;"; });
+    [].forEach.call(body.querySelectorAll('input[type="text"],input[type="number"],select'), function (f) { f.style.display = "block"; f.style.width = "100%"; f.style.maxWidth = "420px"; });
     var spImage = "", spBusy = false;
     function showSpImg() { $s("spImgBox").style.display = spImage ? "" : "none"; if (spImage) $s("spImg").src = spImage; else $s("spImg").removeAttribute("src"); }
     $s("spImgDel").addEventListener("click", function () { spImage = ""; $s("spFile").value = ""; showSpImg(); $s("spNote").textContent = "Зображення прибрано. Натисніть «Зберегти»."; });
@@ -4983,7 +4989,7 @@
           cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
           var cx = cv.getContext("2d"); cx.fillStyle = "#141d1a"; cx.fillRect(0, 0, cv.width, cv.height);
           cx.drawImage(img, 0, 0, cv.width, cv.height);
-          api("POST", "/api/admin/upload-image", { dataUrl: cv.toDataURL("image/jpeg", 0.88), ext: "jpg" }).then(function (r) {
+          api("POST", "/api/admin/upload-image", { dataUrl: cv.toDataURL("image/jpeg", 0.8), ext: "jpg" }).then(function (r) {
             if (!r.j || !r.j.ok) return done("Не вдалося завантажити зображення");
             spImage = r.j.url; showSpImg(); done(); $s("spNote").textContent = "Зображення завантажено. Натисніть «Зберегти».";
           }, function () { done("Не вдалося завантажити зображення"); });
@@ -4997,6 +5003,9 @@
       $s("spOn").checked = !!p.enabled; $s("spTitle").value = p.title || ""; $s("spText").value = p.text || "";
       $s("spBtn").value = p.btn || ""; $s("spTarget").value = p.target || "certificate";
       $s("spPromo").value = p.promo || ""; $s("spSec").value = p.seconds || 10;
+      var bs = p.buttons || [];
+      $s("spB1").value = (bs[0] && bs[0].text) || ""; $s("spT1").value = (bs[0] && bs[0].target) || "certificate";
+      $s("spB2").value = (bs[1] && bs[1].text) || ""; $s("spT2").value = (bs[1] && bs[1].target) || "abonement";
       if (!spImage && !spBusy) { spImage = p.image || ""; showSpImg(); }
       sum.textContent = "📣 Спливаюче оголошення на сайті" + (p.enabled ? " · увімкнено" : "");
     });
@@ -5004,7 +5013,8 @@
       var btn = this; btn.disabled = true; $s("spErr").textContent = "";
       api("PUT", "/api/crm/site-popup", {
         enabled: $s("spOn").checked, title: $s("spTitle").value, text: $s("spText").value, btn: $s("spBtn").value,
-        target: $s("spTarget").value, promo: $s("spPromo").value, seconds: parseInt($s("spSec").value, 10) || 10, image: spImage
+        target: $s("spTarget").value, promo: $s("spPromo").value, seconds: parseInt($s("spSec").value, 10) || 10, image: spImage,
+        buttons: [{ text: $s("spB1").value, target: $s("spT1").value }, { text: $s("spB2").value, target: $s("spT2").value }]
       }).then(function (res) {
         btn.disabled = false;
         if (!res.j || !res.j.ok) { $s("spErr").textContent = "Не вдалося зберегти"; return; }
