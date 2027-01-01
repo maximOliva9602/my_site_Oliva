@@ -3436,7 +3436,7 @@ router.get("/notify-settings", owner, function (req, res) {
     ok: true,
     reminder1_hours: parseFloat(get("reminder1_hours", "24")) || 0,
     reminder2_hours: parseFloat(get("reminder2_hours", process.env.REMINDER2_HOURS || "0")) || 0,
-    staff_visit_hours: parseFloat(get("staff_visit_hours", "3")) || 0,
+    staff_visit_time: get("staff_visit_time", "18:00"), // "" = вимкнено
     notif_confirm:       get("notif_confirm", "1") === "1",
     notif_confirm_staff: get("notif_confirm_staff", "1") === "1",
     notif_reschedule:    get("notif_reschedule", "0") === "1",
@@ -3454,8 +3454,7 @@ router.patch("/notify-settings", owner, function (req, res) {
   const up = db.prepare("INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
   up.run("reminder1_hours", String(h1));
   up.run("reminder2_hours", String(h2));
-  const hs = num(d.staff_visit_hours);
-  if (hs !== null) up.run("staff_visit_hours", String(hs));
+  if (d.staff_visit_time === "" || tz.parseMin(d.staff_visit_time) !== null) up.run("staff_visit_time", d.staff_visit_time);
   ["notif_confirm", "notif_confirm_staff", "notif_reschedule", "notif_cancel", "notif_birthday"].forEach(function (k) {
     if (d[k] !== undefined) up.run(k, d[k] ? "1" : "0");
   });

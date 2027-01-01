@@ -565,7 +565,11 @@
     window.addEventListener("resize", syncPinnedTopbar);
 
     var rozkladIdx = TABS.findIndex(function(t) { return t.id === "rozklad"; });
-    activateTab(rozkladIdx >= 0 ? rozkladIdx : 0);
+    /* Перехід із push «Нагадайте клієнтам»: /cabinet?tab=podii */
+    var wantTab = new URLSearchParams(window.location.search).get("tab");
+    var wantIdx = wantTab ? TABS.findIndex(function (t) { return t.id === wantTab; }) : -1;
+    if (wantIdx >= 0) history.replaceState(null, "", window.location.pathname);
+    activateTab(wantIdx >= 0 ? wantIdx : rozkladIdx >= 0 ? rozkladIdx : 0);
     openAppointmentFromNotification();
     initPush();     // тост або тиха підписка
     refreshPodiiBadge();
@@ -9597,9 +9601,18 @@
     staffBox.style.cssText = "border-top:1px solid var(--line);padding:10px 0 12px;";
     staffBox.innerHTML = '<div style="font-size:.9rem;font-weight:600;color:var(--cream);">🔔 Push вам: не забути написати клієнту</div>' +
       '<div style="font-size:.72rem;color:var(--text-dim);margin:4px 0 8px;line-height:1.5;">🟡 Попросіть відгук: коли закінчився перший візит нового клієнта.<br>' +
-      '🔵 Нагадайте про візит: за вказану кількість годин до візиту (0 = вимкнути). Ранкові візити нагадуємо о 20:00 напередодні.</div>';
-    var staffHrs = hoursInput();
-    staffBox.appendChild(hrLine("За скільки:", staffHrs));
+      '🔵 Нагадайте клієнтам: раз на день, одним сповіщенням, усі завтрашні візити.</div>';
+    var staffRow = document.createElement("label");
+    staffRow.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;";
+    var staffOn = document.createElement("input");
+    staffOn.type = "checkbox";
+    staffOn.style.cssText = "width:19px;height:19px;accent-color:var(--olive-light);flex-shrink:0;";
+    var staffTime = document.createElement("input");
+    staffTime.type = "time"; staffTime.value = "18:00"; staffTime.style.cssText = "width:120px;";
+    staffRow.appendChild(staffOn);
+    staffRow.appendChild(el("span", "", "🔵 Щодня о"));
+    staffRow.appendChild(staffTime);
+    staffBox.appendChild(staffRow);
     remCard.appendChild(staffBox);
 
     var remActs = el("div", "acts"); remActs.style.marginTop = "4px";
@@ -9613,7 +9626,8 @@
       if (!(r.j && r.j.ok)) return;
       rem1.value = r.j.reminder1_hours;
       rem2.value = r.j.reminder2_hours;
-      staffHrs.value = r.j.staff_visit_hours;
+      staffOn.checked = !!r.j.staff_visit_time;
+      if (r.j.staff_visit_time) staffTime.value = r.j.staff_visit_time;
       cbConfirm.checked      = !!r.j.notif_confirm;
       cbResched.checked      = !!r.j.notif_reschedule;
       cbCancel.checked       = !!r.j.notif_cancel;
@@ -9632,7 +9646,7 @@
       Object.keys(templateFields).forEach(function (k) { templates[k] = templateFields[k].value; });
       api("PATCH", "/api/crm/notify-settings", {
         reminder1_hours: rem1.value, reminder2_hours: rem2.value,
-        staff_visit_hours: staffHrs.value,
+        staff_visit_time: staffOn.checked ? (staffTime.value || "18:00") : "",
         notif_confirm: cbConfirm.checked,
         notif_reschedule: cbResched.checked, notif_cancel: cbCancel.checked,
         notif_birthday: cbBday.checked,
