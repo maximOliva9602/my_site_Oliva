@@ -242,12 +242,15 @@ if (VAPID_PUBLIC && VAPID_PRIVATE) {
    "Надіслати тест" у CRM показував реальну картину, а не просто
    кількість рядків у push_subscriptions (частина з яких може бути
    давно мертвою — стара сесія, вимкнені сповіщення на телефоні тощо). */
-async function sendPushToAll(body, url, tag, masterId) {
+async function sendPushToAll(body, url, tag, masterId, opts) {
+  opts = opts || {}; // {ownerOnly, title, icon}
   const stats = { total: 0, sent: 0, removed: 0, failed: 0 };
   if (!webpush) return stats;
   let subs;
   try {
-    if (masterId) {
+    if (opts.ownerOnly) {
+      subs = db.prepare("SELECT * FROM push_subscriptions WHERE role = 'owner'").all();
+    } else if (masterId) {
       /* Власник бачить усе; майстер — ЛИШЕ свій запис. Орієнтуємось на
          явні role/master_id підписки, а не на user_id: раніше умова
          `user_id IS NULL` вважала власником будь-який пристрій, де колись
@@ -265,9 +268,9 @@ async function sendPushToAll(body, url, tag, masterId) {
   stats.total = subs.length;
 
   const payload = JSON.stringify({
-    title: "Oliva CRM",
+    title: opts.title || "Oliva CRM",
     body,
-    icon: "/assets/img/logo.png",
+    icon: opts.icon || "/assets/img/logo.png",
     badge: "/assets/img/logo.png",
     tag: tag || "oliva-notif",
     url: url || "/cabinet",

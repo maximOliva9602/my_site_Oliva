@@ -1583,6 +1583,17 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at       INTEGER NOT NULL
 );
 `);
+/* Push власнику «напишіть клієнту» (crm/staff-reminders.js): що вже показували. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS staff_pushes (
+  appointment_id INTEGER NOT NULL,
+  kind           TEXT NOT NULL,   -- review|visit
+  slot           TEXT NOT NULL,   -- дата й час візиту: після перенесення нагадуємо знову
+  sent_at        INTEGER NOT NULL,
+  PRIMARY KEY (appointment_id, kind, slot),
+  FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+);
+`);
 /* Роль і майстер пишуться прямо в підписку. Раніше адресат визначався за
    user_id: NULL означав «власник» (bootstrap-логін без рядка в users).
    Але той самий NULL лишався й на телефоні МАЙСТРА, якщо на ньому колись

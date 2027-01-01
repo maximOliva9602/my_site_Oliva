@@ -10,6 +10,7 @@ const db = require("./db");
 const tz = require("./tz");
 const notify = require("./notify");
 const clientTelegram = require("./client-telegram");
+const staffReminders = require("./staff-reminders");
 
 const TICK_MS = 60 * 1000;
 const REMINDER2_HOURS = parseFloat(process.env.REMINDER2_HOURS || "0"); // env-фолбек для 2-го нагадування
@@ -135,6 +136,7 @@ async function tick() {
     const now = Date.now();
     queueDueReminders(now);
     autoCompleteDue(now);
+    staffReminders.run(now);
     sendBirthdaysDue();
     await notify.flushQueued();
     await clientTelegram.flushQueued();

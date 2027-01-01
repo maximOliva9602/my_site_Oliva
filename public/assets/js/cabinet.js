@@ -2617,8 +2617,8 @@
        студії (в т.ч. платні SMS), це рішення власника, коли й кого просити. */
     var canAskReview = ME.role === "owner" && a.status === "completed" && reviewPhone.length >= 10 && a.client_name !== "Гість";
     if (canAskReview) {
-      html += '<div style="margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;">' +
-        '<div style="font-size:.82rem;font-weight:600;color:var(--cream);margin-bottom:8px;">⭐ Запросити відгук</div>' +
+      html += '<div style="margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-left:5px solid #e0a91b;border-radius:10px;">' +
+        '<div style="font-size:.82rem;font-weight:600;color:var(--cream);margin-bottom:8px;">🟡 Запросити відгук</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<a id="dAskWa" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">💬 WhatsApp</a>' +
           '<a id="dAskTg" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">✈️ Telegram</a>' +
@@ -2639,8 +2639,8 @@
     var canAskReminder = ME.role === "owner" && (a.status === "pending" || a.status === "confirmed") &&
       reminderPhone.length >= 10 && a.client_name !== "Гість";
     if (canAskReminder) {
-      html += '<div style="margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;">' +
-        '<div style="font-size:.82rem;font-weight:600;color:var(--cream);margin-bottom:8px;">🔔 Нагадати про візит</div>' +
+      html += '<div style="margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-left:5px solid #3b82c4;border-radius:10px;">' +
+        '<div style="font-size:.82rem;font-weight:600;color:var(--cream);margin-bottom:8px;">🔵 Нагадати про візит</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<a id="dRemWa" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">💬 WhatsApp</a>' +
           '<a id="dRemTg" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">✈️ Telegram</a>' +
@@ -9592,6 +9592,16 @@
     templateFields.cert_payment = payTa;
     remCard.appendChild(payRow);
 
+    /* Push власнику «напишіть клієнту» — клієнту звідси нічого не йде. */
+    var staffBox = el("div", "");
+    staffBox.style.cssText = "border-top:1px solid var(--line);padding:10px 0 12px;";
+    staffBox.innerHTML = '<div style="font-size:.9rem;font-weight:600;color:var(--cream);">🔔 Push вам: не забути написати клієнту</div>' +
+      '<div style="font-size:.72rem;color:var(--text-dim);margin:4px 0 8px;line-height:1.5;">🟡 Попросіть відгук: коли закінчився перший візит нового клієнта.<br>' +
+      '🔵 Нагадайте про візит: за вказану кількість годин до візиту (0 = вимкнути). Ранкові візити нагадуємо о 20:00 напередодні.</div>';
+    var staffHrs = hoursInput();
+    staffBox.appendChild(hrLine("За скільки:", staffHrs));
+    remCard.appendChild(staffBox);
+
     var remActs = el("div", "acts"); remActs.style.marginTop = "4px";
     var remSave = el("button", "btn btn-primary btn-sm", "Зберегти налаштування");
     remActs.appendChild(remSave);
@@ -9603,6 +9613,7 @@
       if (!(r.j && r.j.ok)) return;
       rem1.value = r.j.reminder1_hours;
       rem2.value = r.j.reminder2_hours;
+      staffHrs.value = r.j.staff_visit_hours;
       cbConfirm.checked      = !!r.j.notif_confirm;
       cbResched.checked      = !!r.j.notif_reschedule;
       cbCancel.checked       = !!r.j.notif_cancel;
@@ -9621,6 +9632,7 @@
       Object.keys(templateFields).forEach(function (k) { templates[k] = templateFields[k].value; });
       api("PATCH", "/api/crm/notify-settings", {
         reminder1_hours: rem1.value, reminder2_hours: rem2.value,
+        staff_visit_hours: staffHrs.value,
         notif_confirm: cbConfirm.checked,
         notif_reschedule: cbResched.checked, notif_cancel: cbCancel.checked,
         notif_birthday: cbBday.checked,
