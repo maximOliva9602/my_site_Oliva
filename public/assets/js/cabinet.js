@@ -8336,7 +8336,8 @@
       '<div style="border-top:1px solid #f0f2ee;padding:10px 0;">' +
         '<div style="font-size:.88rem;font-weight:600;color:#1a2016;">⏱ Запис не раніше ніж через…</div>' +
         '<div style="font-size:.75rem;color:#6a7a60;margin:4px 0 8px;">Скільки часу від «зараз» онлайн-запис закритий для цього майстра. Наприклад, якщо зараз 15:30 і обрано «2 год» — клієнти зможуть записатись від 17:30. Відлік іде сам, нічого зсувати не треба. Записи вручну з CRM це не обмежує.</div>' +
-        '<select id="mmLead"></select>' +
+        '<label>Загалом, для всіх філій</label><select id="mmLead"></select>' +
+        '<div id="mmLeadBr"></div>' +
       '</div>' +
       (m ? '<details id="mmSvc" style="border-top:1px solid #f0f2ee;padding:10px 0;">' +
         '<summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:#1a2016;">🧖 Послуги майстра</summary>' +
@@ -8352,6 +8353,24 @@
       var cur = (m && m.lead_min != null) ? String(m.lead_min) : "";
       if (!opts.some(function (o) { return o[0] === cur; })) opts.push([cur, cur + " хв"]);
       $("mmLead").innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join("");
+      /* Дорога до кожної філії різна — можна задати запас окремо */
+      api("GET", "/api/crm/branches").then(function (r) {
+        var box = $("mmLeadBr"), list = ((r.j && r.j.branches) || []).filter(function (b) { return b.active == null || b.active; });
+        if (!box || list.length < 2) return;
+        var saved = (m && m.branch_leads) || {};
+        list.forEach(function (b) {
+          var val = saved[b.id] != null ? String(saved[b.id]) : "";
+          var lab = document.createElement("label");
+          lab.textContent = "📍 " + String(b.address || b.name || "").replace(/^OLIVA за адресою:\s*/i, "").replace(/м\.\s*Київ,?\s*/i, "");
+          var sel = document.createElement("select");
+          sel.setAttribute("data-lead-branch", b.id);
+          var list2 = [["", "Як загалом"]].concat(opts.filter(function (o) { return o[0] !== ""; }));
+          if (!list2.some(function (o) { return o[0] === "30"; })) list2.splice(2, 0, ["30", "30 хвилин"]);
+          if (!list2.some(function (o) { return o[0] === val; })) list2.push([val, val + " хв"]);
+          list2.forEach(function (o) { sel.add(new Option(o[1], o[0], false, o[0] === val)); });
+          box.appendChild(lab); box.appendChild(sel);
+        });
+      });
     })();
     var showOnSite = !m || m.show_on_site == null || !!m.show_on_site; // нові й старі без поля — за замовчуванням увімкнено
     if (m) {
@@ -8437,6 +8456,9 @@
         can_set_breaks: $("mmBreaks").checked ? 1 : 0,
         lead_min: $("mmLead").value === "" ? null : parseInt($("mmLead").value, 10)
       };
+      [].forEach.call(document.querySelectorAll("#mmLeadBr select"), function (s) {
+        (body.branch_leads = body.branch_leads || {})[s.getAttribute("data-lead-branch")] = s.value === "" ? null : parseInt(s.value, 10);
+      });
       if (m && svcLoaded) body.excluded_services = Object.keys(svcOff).filter(function (c) { return svcOff[c]; });
       var p = m ? api("PUT", "/api/crm/masters/" + m.id, body) : api("POST", "/api/crm/masters", body);
       p.then(function (res) {

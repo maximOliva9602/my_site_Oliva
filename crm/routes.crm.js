@@ -1623,9 +1623,24 @@ router.get("/masters", any, function (req, res) {
     m.service_ids = db.prepare("SELECT service_id FROM master_services WHERE master_id=?").all(m.id).map(function (r) { return r.service_id; });
     m.branch_ids = db.prepare("SELECT branch_id FROM branch_masters WHERE master_id=? ORDER BY branch_id").all(m.id).map(function (r) { return r.branch_id; });
     m.excluded_services = require("./master-exclusions").excluded(db, m.id);
+    m.branch_leads = {};
+    db.prepare("SELECT branch_id, lead_min FROM master_branch_lead WHERE master_id=?").all(m.id).forEach(function (r) { m.branch_leads[r.branch_id] = r.lead_min; });
   });
   res.json({ ok: true, masters: rows });
 });
+/* {id філії: хвилини}; null/порожнє = як загалом у майстра */
+function saveBranchLeads(masterId, leads) {
+  if (!leads || typeof leads !== "object") return;
+  db.transaction(function () {
+    Object.keys(leads).forEach(function (k) {
+      const b = parseInt(k, 10), v = leads[k];
+      if (!(b > 0)) return;
+      if (v === null || v === "" || isNaN(parseInt(v, 10))) { db.prepare("DELETE FROM master_branch_lead WHERE master_id=? AND branch_id=?").run(masterId, b); return; }
+      db.prepare("INSERT INTO master_branch_lead (master_id,branch_id,lead_min) VALUES (?,?,?) ON CONFLICT(master_id,branch_id) DO UPDATE SET lead_min=excluded.lead_min")
+        .run(masterId, b, Math.max(0, Math.min(10080, parseInt(v, 10))));
+    });
+  })();
+}
 router.post("/masters", owner, function (req, res) {
   const d = req.body || {};
   const name = clean(d.name, 100);
@@ -1636,6 +1651,7 @@ router.post("/masters", owner, function (req, res) {
     .run(name, clean(d.last_name, 100) || null, clean(d.phone, 30), clean(d.color, 20), parseInt(d.sort_order, 10) || 0, Date.now(),
       clean(d.photo, 500) || null, level, clean(d.mono_link, 500) || null);
   autoAssignServicesByLevel(info.lastInsertRowid, level);
+  saveBranchLeads(info.lastInsertRowid, d.branch_leads);
   res.json({ ok: true, id: info.lastInsertRowid });
 });
 router.put("/masters/:id", owner, function (req, res) {
@@ -1663,6 +1679,7 @@ router.put("/masters/:id", owner, function (req, res) {
     d.lead_min !== undefined ? ((d.lead_min === null || d.lead_min === "") ? null : Math.max(0, Math.min(10080, parseInt(d.lead_min, 10) || 0))) : (m.lead_min != null ? m.lead_min : null),
     id
   );
+  saveBranchLeads(id, d.branch_leads);
   // Посада визначає прайс — міняється рівень, перерахувати список послуг.
   const exclusionsChanged = Array.isArray(d.excluded_services);
   if (exclusionsChanged) require("./master-exclusions").save(db, id, d.excluded_services);

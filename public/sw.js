@@ -18,7 +18,10 @@ self.addEventListener('activate', function(e) {
 });
 
 self.addEventListener('fetch', function(e) {
-  if (e.request.url.includes('/api/')) return;
+  /* Втручаємось лише у файли, які вміємо віддати офлайн. Решту сайту браузер вантажить
+     напряму: раніше через service worker ішов кожен запит усіх сторінок. */
+  var u = new URL(e.request.url);
+  if (u.origin !== location.origin || STATIC.indexOf(u.pathname) === -1) return;
   e.respondWith(
     fetch(e.request).catch(function() {
       return caches.match(e.request);

@@ -453,6 +453,13 @@ try { db.exec("ALTER TABLE services ADD COLUMN extra_groups TEXT"); } catch(e) {
 /* Індивідуальний запас часу для онлайн-запису: майстер доступний клієнтам не раніше ніж
    через N хв від «зараз». NULL = загальне значення (LEAD_MIN, 30 хв). */
 try { db.exec("ALTER TABLE masters ADD COLUMN lead_min INTEGER"); } catch(e) {}
+/* Те саме, але окремо для філії (дорога до кожної різна). Немає рядка = masters.lead_min. */
+db.exec(`CREATE TABLE IF NOT EXISTS master_branch_lead (
+  master_id INTEGER NOT NULL,
+  branch_id INTEGER NOT NULL,
+  lead_min  INTEGER NOT NULL,
+  PRIMARY KEY (master_id, branch_id)
+)`);
 /* Telegram-сповіщення майстру про ЙОГО записи. Бот не може написати
    першим, тому прив'язка разова: CRM видає одноразовий код, майстер
    тисне t.me/<bot>?start=<код>, вебхук зберігає сюди його chat_id. */

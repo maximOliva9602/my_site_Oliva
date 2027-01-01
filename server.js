@@ -138,6 +138,10 @@ function serveHome(req, res) {
   if (false && req.query && req.query.theme === "olive") { // тепер палітра ввімкнена на головній завжди
     html = html.replace("</head>", '<link rel="stylesheet" href="/assets/css/theme-olive.css?v=1" />\n<meta name="robots" content="noindex" />\n</head>');
   }
+  try {
+    var gr = require("./crm/google-rating").publicList();
+    if (gr.length) html = html.replace("/*G_RATING*/null", function () { return JSON.stringify(gr).replace(/</g, "\\u003c"); });
+  } catch (e) { console.error("[home] rating:", e.message); }
   /* Ціни в мікророзмітці (JSON-LD) — з живого прайсу, «від–до» по послузі.
      Статичні числа розходилися з прайсом на сторінці (напр. парний масаж
      2700 у розмітці й від 3000 у прайсі), а Google радить, щоб розмітка
@@ -225,7 +229,11 @@ app.get("/certificate.html", function (req, res) {
 
 app.use(express.static(path.join(__dirname, "public"), {
   setHeaders: function (res, filePath) {
-    if (/\.(js|css|html|json)$/i.test(filePath)) {
+    if (/\.(js|css)$/i.test(filePath) && /[?&]v=\d/.test(res.req.originalUrl || "")) {
+      /* Файли з версією (?v=N): нова версія = нова адреса, тож не перепитуємо сервер
+         на кожній сторінці. Година + фонове оновлення — страховка, якщо N забули підняти. */
+      res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=604800");
+    } else if (/\.(js|css|html|json)$/i.test(filePath)) {
       res.setHeader("Cache-Control", "no-cache, must-revalidate");
     } else {
       res.setHeader("Cache-Control", "public, max-age=2592000"); // 30 днів

@@ -121,8 +121,9 @@
   <script src="assets/js/site-popup.js?v=4" async></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/styles.css?v=13" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="assets/css/styles.css?v=14" />
   <!-- Світліше зелено-сіре тло замість чорного (прохання власника, як на SPA-сторінках). -->
   <link rel="stylesheet" href="/assets/css/theme-olive.css?v=1" />
 </head>
@@ -193,6 +194,45 @@
     <img src="assets/img/logo.png" alt="Логотип студії масажу Oliva" class="nav-logo__img" />
     <span class="nav-logo__text">Oliva<span class="dot">.</span></span>
   </a>
+
+  <!-- Рейтинг Google: цифри з кабінету, сервер підставляє їх замість null (serveHome). Без даних блока немає. -->
+  <div class="nav-rating" id="gRating" hidden></div>
+  <script>
+  /* Фото з тому — зменшеною копією (оригінали по 200–400 КБ на картку) */
+  window.olivaThumb = function (u, w) { return /^\/api\/(blog|master)-img\/[^?]+$/.test(u || "") ? u + "?w=" + w : u; };
+  (function () {
+    var data = /*G_RATING*/null, box = document.getElementById("gRating");
+    var G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-8-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
+    function words(n, en) {
+      if (en) return n + (n === 1 ? " review" : " reviews");
+      var a = n % 10, b = n % 100;
+      return n + " " + (a === 1 && b !== 11 ? "відгук" : (a >= 2 && a <= 4 && (b < 12 || b > 14) ? "відгуки" : "відгуків"));
+    }
+    function el(cls, text) { var e = document.createElement("span"); e.className = cls; if (text != null) e.textContent = text; return e; }
+    function render() {
+      if (!data || !data.length) return;
+      var en = !!(window.OlivaI18n && window.OlivaI18n.get() === "en");
+      box.innerHTML = "";
+      data.forEach(function (s) {
+        var a = document.createElement("a");
+        a.href = s.reviewUrl; a.target = "_blank"; a.rel = "noopener";
+        a.title = en ? "Leave a Google review" : "Залишити відгук у Google";
+        a.innerHTML = G;
+        var t = el("nr-t"), line = el("nr-l"), stars = el("nr-s", "★★★★★"), fill = el("nr-f", "★★★★★");
+        t.appendChild(el("nr-a", String(s.address).replace(/^вул\.\s*/, "")));
+        line.appendChild(el("nr-n", s.rating.toFixed(1)));
+        fill.style.width = (s.rating / 5 * 100) + "%"; stars.appendChild(fill); line.appendChild(stars);
+        line.appendChild(el("nr-c", "· " + words(s.count, en)));
+        t.appendChild(line); a.appendChild(t); box.appendChild(a);
+      });
+      box.hidden = false;
+      document.getElementById("nav").classList.add("has-rating");
+    }
+    render();
+    document.addEventListener("DOMContentLoaded", render);
+    document.addEventListener("langchange", render);
+  })();
+  </script>
 
   <ul class="nav-links" id="navLinks">
     <li><a href="#hero" data-i18n="nav.home">Головна</a></li>
@@ -298,56 +338,6 @@
   fetch("/api/public/abonement").then(function (r) { return r.json(); }).then(function (j) {
     var a = document.getElementById("heroAbon"); if (a && j.enabled) a.style.display = "";
   }).catch(function () {});
-</script>
-
-<!-- ============ РЕЙТИНГ GOOGLE (цифри з кабінету; без даних блок прихований) ============ -->
-<section id="gRating" class="g-rating" hidden></section>
-<style>
-  .g-rating { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; padding:28px 16px; }
-  .g-rating[hidden] { display:none; }
-  .g-card { width:100%; max-width:360px; background:rgba(12,16,10,.88); border:1px solid rgba(122,145,86,.25); border-radius:14px; padding:18px; }
-  .g-top { display:flex; align-items:center; gap:14px; }
-  .g-ava { width:56px; height:56px; border-radius:50%; object-fit:cover; flex-shrink:0; background:#1c2520; }
-  .g-name { color:var(--cream); font-weight:600; font-size:14px; line-height:1.35; }
-  .g-line { display:flex; align-items:center; gap:8px; margin-top:4px; }
-  .g-num { color:#fbbc04; font-weight:700; font-size:18px; }
-  .g-stars { position:relative; display:inline-block; font-size:17px; letter-spacing:1px; line-height:1; color:rgba(212,207,198,.28); white-space:nowrap; }
-  .g-stars i { position:absolute; left:0; top:0; overflow:hidden; font-style:normal; color:#fbbc04; white-space:nowrap; }
-  .g-count { color:#9d9f97; font-size:12.5px; margin-top:3px; }
-  .g-btn { display:block; margin-top:14px; text-align:center; padding:12px; border-radius:50px; background:#a8b07f; color:#141d1a; font-size:13.6px; font-weight:500; text-decoration:none; }
-</style>
-<script>
-(function () {
-  var box = document.getElementById("gRating"), data = null;
-  var T = {
-    uk: { name: "Студія масажу Oliva", count: function (n) { var a = n % 10, b = n % 100; return n + " " + (a === 1 && b !== 11 ? "відгук" : (a >= 2 && a <= 4 && (b < 12 || b > 14) ? "відгуки" : "відгуків")) + " у Google"; }, btn: "Залишити відгук" },
-    en: { name: "Oliva Massage Studio", count: function (n) { return n + (n === 1 ? " review" : " reviews") + " on Google"; }, btn: "Leave a review" }
-  };
-  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function render() {
-    if (!data || !data.length) return;
-    var lang = (window.OlivaI18n && window.OlivaI18n.get()) === "en" ? "en" : "uk", t = T[lang];
-    box.innerHTML = "";
-    data.forEach(function (s) {
-      var card = el("div", "g-card"), top = el("div", "g-top"), info = el("div");
-      var img = el("img", "g-ava"); img.src = s.photo || "assets/img/logo.png"; img.alt = t.name; img.loading = "lazy";
-      info.appendChild(el("div", "g-name", t.name + " · " + s.address));
-      var line = el("div", "g-line");
-      line.appendChild(el("span", "g-num", s.rating.toFixed(1)));
-      var stars = el("span", "g-stars", "★★★★★"), fill = el("i", null, "★★★★★");
-      fill.style.width = (s.rating / 5 * 100) + "%"; stars.appendChild(fill); line.appendChild(stars);
-      info.appendChild(line);
-      info.appendChild(el("div", "g-count", t.count(s.count)));
-      top.appendChild(img); top.appendChild(info); card.appendChild(top);
-      var a = el("a", "g-btn", t.btn); a.href = s.reviewUrl; a.target = "_blank"; a.rel = "noopener";
-      card.appendChild(a); box.appendChild(card);
-    });
-    box.hidden = false;
-  }
-  fetch("/api/public/google-rating").then(function (r) { return r.json(); })
-    .then(function (j) { data = j && j.studios; render(); }).catch(function () {});
-  document.addEventListener("langchange", render);
-})();
 </script>
 
 <!-- ============ MARQUEE ============ -->
@@ -683,7 +673,7 @@
 
 <!-- ============ CTA STRIP / СЕРТИФІКАТ ============ -->
 <div class="cta-strip" id="certificate">
-  <img class="cta-bg-img" src="assets/img/sertificate.jpg" alt="Подарунковий сертифікат Oliva" />
+  <img class="cta-bg-img" loading="lazy" decoding="async" src="assets/img/sertificate.jpg" alt="Подарунковий сертифікат Oliva" />
   <div class="cta-overlay"></div>
   <div class="cta-content">
     <div class="section-label" style="color:rgba(255,255,255,0.7);margin-bottom:16px;" data-i18n="cta.label">Подарунок, який відчуваєш</div>
@@ -855,7 +845,7 @@
   ];
 
   function getImg(name, imageUrl){
-    if (imageUrl) return imageUrl;
+    if (imageUrl) return window.olivaThumb(imageUrl, 640);
     for (var i = 0; i < IMG_MAP.length; i++){
       if (name.indexOf(IMG_MAP[i].key) !== -1) return IMG_MAP[i].img;
     }
@@ -1027,12 +1017,12 @@
     .catch(function(){});
 })();
 </script>
-<script src="assets/js/service-groups.js?v=6"></script>
-<script src="assets/js/i18n.js?v=10"></script>
+<script src="assets/js/service-groups.js?v=7"></script>
+<script src="assets/js/i18n.js?v=13"></script>
 <script src="assets/js/script.js?v=6"></script>
 <!-- Socket.IO (роздається сервером). На file:// буде 404 — тоді чат лишається у режимі месенджерів. -->
 <script src="/socket.io/socket.io.js"></script>
-<script src="assets/js/chat.js"></script>
+<script src="assets/js/chat.js?v=1"></script>
 
 <!-- ====== BOOKING DRAWER ======
      Власної кнопки-хрестика немає навмисно: вона накладалась на кнопку
@@ -1650,7 +1640,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeBook
       order.forEach(function(bn) {
         var g = groups[bn];
         g.variants.sort(function(a, b) { return a.duration_min - b.duration_min; });
-        grid.appendChild(makeCard(bn, g.variants, g.desc, g.img));
+        grid.appendChild(makeCard(bn, g.variants, g.desc, window.olivaThumb(g.img, 640)));
       });
       if (typeof applyTranslations === 'function') applyTranslations();
     }
@@ -1841,7 +1831,7 @@ function toggleRule(btn) {
     grid.innerHTML = list.map(function (m) {
       /* Немає фото — нейтральна заглушка з логотипом. Раніше тут стояло фото
          Максима, і кожен новий майстер без фото «отримував» його обличчя. */
-      var photo = m.photo || FALLBACK_PHOTO[m.name] || 'assets/img/master-no-photo.jpg';
+      var photo = window.olivaThumb(m.photo, 640) || FALLBACK_PHOTO[m.name] || 'assets/img/master-no-photo.jpg';
       var role  = m.level || 'Майстер';
       /* Ім'я, посада, локація й кнопка — під фото, а не поверх (на фоні
          фото й бейджика їх погано видно — прохання власника). «Записатися»

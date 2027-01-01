@@ -107,6 +107,22 @@ function workWindow(masterId, date, branchId) {
   return { start: sch.work_start, end: sch.work_end };
 }
 
+/* Запас часу майстра для філії: свій для цієї філії -> загальний майстра -> LEAD_MIN.
+   Філія невідома — беремо найбільший із запасів, щоб не пообіцяти час, коли майстер ще в дорозі. */
+function leadFor(masterId, branchId) {
+  const mRow = db.prepare("SELECT lead_min FROM masters WHERE id=?").get(masterId);
+  const base = (mRow && mRow.lead_min != null) ? mRow.lead_min : LEAD_MIN;
+  const rows = db.prepare("SELECT branch_id, lead_min FROM master_branch_lead WHERE master_id=?").all(masterId);
+  if (!rows.length) return base;
+  const own = {};
+  rows.forEach(function (r) { own[r.branch_id] = r.lead_min; });
+  const pick = function (id) { return own[id] != null ? own[id] : base; };
+  const b = parseInt(branchId, 10) || 0;
+  if (b) return pick(b);
+  const ids = masterBranchIds(masterId);
+  return ids.length ? Math.max.apply(null, ids.map(pick)) : base;
+}
+
 /* Вільні старти для конкретного майстра. nowMs — для тестів. */
 function freeSlots(masterId, date, durationMin, nowMs, branchId) {
   if (!tz.isDate(date) || !(durationMin > 0)) return [];
@@ -120,8 +136,7 @@ function freeSlots(masterId, date, durationMin, nowMs, branchId) {
   /* Запас часу від «зараз»: у майстра може бути свій (masters.lead_min), інакше
      загальний. Рахуємо в хвилинах від початку сьогодні, тож запас у кілька годин
      (чи більше доби) правильно переходить і на завтра. */
-  const mRow = db.prepare("SELECT lead_min FROM masters WHERE id=?").get(masterId);
-  const lead = (mRow && mRow.lead_min != null) ? mRow.lead_min : LEAD_MIN;
+  const lead = leadFor(masterId, branchId);
   const dayOffset = Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(now.date + "T00:00:00Z")) / 86400000);
   let earliest = workStart;
   if (dayOffset === 0 || lead > 0) earliest = Math.max(workStart, now.min + lead - dayOffset * 1440);
