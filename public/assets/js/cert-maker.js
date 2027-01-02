@@ -300,18 +300,41 @@
         if (url.indexOf("http") === 0) { var w = window.open(url, "_blank"); if (w) { try { w.opener = null; } catch (e) {} return; } }
         location.href = url;
       }
+      /* Буфер тримає або картинку, або текст: із обома Telegram для Mac вставляє лише
+         текст. Тому після картинки чекаємо повернення в CRM і тоді копіюємо текст —
+         його вставляють у підпис, і все йде одним повідомленням. */
+      function textOnReturn() {
+        var left = false;
+        function away() { left = true; }
+        function back() {
+          if (document.visibilityState !== "visible" || !left) return;
+          stop();
+          if (!btns.isConnected) return;
+          /* iPhone не дає копіювати без натискання — тоді лишається підказка з кнопкою */
+          hint.textContent = "2. Натисніть «📋 Скопіювати текст» і вставте його в підпис під картинкою.";
+          copyText($("cmMsg").value).then(function (ok) {
+            if (ok) hint.textContent = "✓ 2. Текст скопійовано: вставте його в підпис під картинкою і надішліть. Картинку ще не вставили? Натисніть кнопку месенджера ще раз.";
+          });
+        }
+        function vis() { if (document.visibilityState === "hidden") away(); else back(); }
+        function stop() { root.removeEventListener("blur", away); root.removeEventListener("focus", back); document.removeEventListener("visibilitychange", vis); cancelReturn = null; }
+        if (cancelReturn) cancelReturn();
+        cancelReturn = stop;
+        root.addEventListener("blur", away); root.addEventListener("focus", back); document.addEventListener("visibilitychange", vis);
+      }
+      var warned = false, cancelReturn = null;
       /* Картинку кладемо в буфер, потім відкриваємо чат саме з цим клієнтом:
          прикріпити файл через посилання месенджери не дозволяють. */
-      var warned = false;
       function chat(channel, url) {
         var copied = navigator.clipboard && navigator.clipboard.write && root.ClipboardItem
           ? navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(function () { return true; }, function () { return false; })
           : Promise.resolve(false);
         copied.then(function (ok) {
           hint.textContent = ok
-            ? "✓ Картинку скопійовано. У чаті натисніть «Вставити» і «Надіслати»." + (channel === "viber" ? " Текст для Viber: поверніться сюди й натисніть «Скопіювати текст»." : "")
+            ? "✓ 1. Картинку скопійовано: вставте її в чат, але ще не надсилайте. 2. Якщо під картинкою немає тексту, поверніться сюди, скопіюйте його, вставте в підпис і тоді надішліть."
             : "⚠️ Цей браузер не дав скопіювати картинку. Натисніть «⬇️ PNG» або «Поділитися». Щоб усе одно відкрити чат і прикріпити файл вручну, натисніть кнопку ще раз.";
           if (!ok && !warned) { warned = true; return; }
+          if (ok) textOnReturn();
           log("open", channel); go(url);
         });
       }
@@ -335,7 +358,7 @@
         });
         btn("📋 Скопіювати текст", function (b) { copyText($("cmMsg").value).then(function (ok) { b.textContent = ok ? "✓ Скопійовано" : "✕ Не вдалося"; setTimeout(function () { b.textContent = "📋 Скопіювати текст"; }, 1800); }); });
         hint.textContent = (canShare ? "«Поділитися» передає картинку разом із текстом, клієнта обираєте в месенджері. " : "") +
-          (p.phone || p.nick || p.email ? "Кнопка " + (p.email ? "Gmail" : "месенджера") + " відкриває " + (p.email ? "готовий лист" : "чат саме з цим клієнтом") + ", картинка вже скопійована: лишається вставити й надіслати." : "Впишіть телефон, @нік або e-mail, щоб відкрити чат одразу з клієнтом.");
+          (p.phone || p.nick || p.email ? "Кнопка " + (p.email ? "Gmail" : "месенджера") + " відкриває " + (p.email ? "готовий лист" : "чат саме з цим клієнтом") + ". Картинку вставляєте в чат, текст у підпис під нею." : "Впишіть телефон, @нік або e-mail, щоб відкрити чат одразу з клієнтом.");
       }
       function sent() {
         var box = $("cmSent"); box.innerHTML = "";
