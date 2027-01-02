@@ -939,6 +939,19 @@ db.exec(`CREATE TABLE IF NOT EXISTS certificate_events (
   FOREIGN KEY (cert_id) REFERENCES certificates(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_cert_events ON certificate_events(cert_id);`);
+/* Списання із сертифікатів «на суму» (див. crm/cert-balance.js), у копійках */
+db.exec(`CREATE TABLE IF NOT EXISTS certificate_uses (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  cert_id        INTEGER NOT NULL,
+  appointment_id INTEGER,
+  amount         INTEGER NOT NULL,
+  at             INTEGER NOT NULL,
+  who            TEXT,
+  FOREIGN KEY (cert_id) REFERENCES certificates(id) ON DELETE CASCADE,
+  FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cert_uses ON certificate_uses(cert_id, appointment_id);
+CREATE INDEX IF NOT EXISTS idx_cert_uses_appt ON certificate_uses(appointment_id);`);
 /* Старі електронні сертифікати надсилали вручну поза CRM — у «Треба надіслати»
    потрапляють лише замовлення, створені після появи цієї функції. */
 db.prepare("INSERT OR IGNORE INTO app_settings (key,value) VALUES ('cert_send_since',?)").run(String(Date.now()));

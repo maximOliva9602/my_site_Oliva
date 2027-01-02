@@ -446,25 +446,30 @@ function serviceLevelTag(serviceName) {
   return "";
 }
 
+const certBalance = require("./cert-balance");
+
 /* ---------- спільне: повна картка запису ---------- */
 function apptRow(id) {
   return db.prepare(
     `SELECT a.*, c.name AS client_name, c.phone AS client_phone,
             s.name AS service_name, m.name AS master_name,
             m2.name AS second_master_name,
-            cert.code AS cert_code
+            ${certBalance.CODE_SQL} AS cert_code
        FROM appointments a
        JOIN clients c  ON c.id = a.client_id
        JOIN services s ON s.id = a.service_id
        JOIN masters  m ON m.id = a.master_id
        LEFT JOIN masters m2 ON m2.id = a.second_master_id
-       LEFT JOIN certificates cert ON cert.used_by_appointment_id = a.id
       WHERE a.id = ?`
   ).get(id);
 }
 function viewAppt(a) {
   if (!a) return a;
   const out = Object.assign({}, a, { time: tz.fmtMin(a.start_min), end_time: tz.fmtMin(a.end_min) });
+  if (a.cert_code) {
+    const use = certBalance.forAppointment(a.id);
+    if (use) { out.cert_spent = use.spent; out.cert_left = use.left_sum; }
+  }
   // "Новий клієнт" — бейдж NEW у календарі. За проханням власника це
   // ПОСТІЙНА історична позначка "цей запис був найпершим у клієнта" —
   // лишається навіть після того, як візит позначили "Виконано" (для
@@ -940,7 +945,8 @@ function masterBonusSum(masterId, from, to) {
    не має робити дохід від'ємним — невикористаний залишок лишається
    доходом того дня, коли сертифікат продали. */
 const CERT_COVERED_SQL =
-  "min(COALESCE((SELECT SUM(c.amount) FROM certificates c WHERE c.used_by_appointment_id = a.id), 0), a.price)";
+  "min(COALESCE((SELECT SUM(c.amount) FROM certificates c WHERE c.used_by_appointment_id = a.id), 0)" +
+  " + COALESCE((SELECT SUM(u.amount) FROM certificate_uses u WHERE u.appointment_id = a.id), 0), a.price)";
 
 function studioServiceRevenue(from, to) {
   return db.prepare(
@@ -1057,6 +1063,7 @@ function setStatus(id, status, session, options) {
       db.prepare(
         "UPDATE certificates SET status='ordered', used_at=NULL, used_by_appointment_id=NULL, used_note=NULL WHERE used_by_appointment_id=? AND status='used'"
       ).run(id);
+      certBalance.revertAppointment(id);
     } catch (e) { console.error("[cancel-cert-revert]", e.message); }
   }
   if (status === "completed") {
@@ -1103,7 +1110,7 @@ router.get("/me/appointments", any, function (req, res) {
   const s = req.session;
   const from = clean(req.query.from, 10), to = clean(req.query.to, 10);
   const masterParam = clean(req.query.master, 20);
-  let sql = "SELECT a.*, c.name client_name, c.phone client_phone, c.visit_count client_visit_count, s.name service_name, m.name master_name, m2.name second_master_name, pc.name pair_client_name, pm.name pair_master_name, cert.code cert_code FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id JOIN masters m ON m.id=a.master_id LEFT JOIN masters m2 ON m2.id=a.second_master_id LEFT JOIN appointments pa ON pa.id=a.pair_parent_id LEFT JOIN clients pc ON pc.id=pa.client_id LEFT JOIN masters pm ON pm.id=pa.master_id LEFT JOIN certificates cert ON cert.used_by_appointment_id=a.id WHERE 1=1";
+  let sql = "SELECT a.*, c.name client_name, c.phone client_phone, c.visit_count client_visit_count, s.name service_name, m.name master_name, m2.name second_master_name, pc.name pair_client_name, pm.name pair_master_name, " + certBalance.CODE_SQL + " cert_code FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id JOIN masters m ON m.id=a.master_id LEFT JOIN masters m2 ON m2.id=a.second_master_id LEFT JOIN appointments pa ON pa.id=a.pair_parent_id LEFT JOIN clients pc ON pc.id=pa.client_id LEFT JOIN masters pm ON pm.id=pa.master_id WHERE 1=1";
   const args = [];
   // master=<id> — явний фільтр на конкретного майстра (доступно всім,
   // календар і так показує розклад усіх майстрів). master=all — явно
@@ -1523,7 +1530,7 @@ router.get("/appointments", owner, function (req, res) {
   const date = clean(req.query.date, 10), from = clean(req.query.from, 10), to = clean(req.query.to, 10);
   const master = parseInt(req.query.master, 10);
   const branch = parseInt(req.query.branch, 10);
-  let sql = "SELECT a.*, c.name client_name, c.phone client_phone, c.visit_count client_visit_count, s.name service_name, m.name master_name, m2.name second_master_name, pc.name pair_client_name, pm.name pair_master_name, cert.code cert_code FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id JOIN masters m ON m.id=a.master_id LEFT JOIN masters m2 ON m2.id=a.second_master_id LEFT JOIN appointments pa ON pa.id=a.pair_parent_id LEFT JOIN clients pc ON pc.id=pa.client_id LEFT JOIN masters pm ON pm.id=pa.master_id LEFT JOIN certificates cert ON cert.used_by_appointment_id=a.id WHERE 1=1";
+  let sql = "SELECT a.*, c.name client_name, c.phone client_phone, c.visit_count client_visit_count, s.name service_name, m.name master_name, m2.name second_master_name, pc.name pair_client_name, pm.name pair_master_name, " + certBalance.CODE_SQL + " cert_code FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id JOIN masters m ON m.id=a.master_id LEFT JOIN masters m2 ON m2.id=a.second_master_id LEFT JOIN appointments pa ON pa.id=a.pair_parent_id LEFT JOIN clients pc ON pc.id=pa.client_id LEFT JOIN masters pm ON pm.id=pa.master_id WHERE 1=1";
   const args = [];
   if (tz.isDate(date)) { sql += " AND a.date=?"; args.push(date); }
   if (tz.isDate(from)) { sql += " AND a.date>=?"; args.push(from); }
@@ -1602,9 +1609,8 @@ router.get("/schedule", any, function (req, res) {
   const sql = "SELECT a.id, a.date, a.start_min, a.end_min, a.duration_min, a.status, a.master_id, a.branch_id, a.second_master_id, a.pair_parent_id, a.service_id, a.client_id, a.price, a.paid, a.color_marker, a.comment, a.extra_services, " +
               "a.subscription_used, a.subscription_session_no, a.subscription_session_total, " +
               "c.name client_name, c.phone client_phone, c.visit_count client_visit_count, s.name service_name, m.name master_name, m2.name second_master_name, pc.name pair_client_name, pm.name pair_master_name, " +
-              "r.rating review_rating, r.comment review_comment, cert.code cert_code " +
+              "r.rating review_rating, r.comment review_comment, " + certBalance.CODE_SQL + " cert_code " +
               "FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id JOIN masters m ON m.id=a.master_id " +
-              "LEFT JOIN certificates cert ON cert.used_by_appointment_id=a.id " +
               "LEFT JOIN masters m2 ON m2.id=a.second_master_id " +
               "LEFT JOIN appointments pa ON pa.id=a.pair_parent_id LEFT JOIN clients pc ON pc.id=pa.client_id LEFT JOIN masters pm ON pm.id=pa.master_id " +
               "LEFT JOIN reviews r ON r.appointment_id=a.id " +
@@ -3862,10 +3868,12 @@ function certCodeKey(code) {
 router.get("/certificates/exists", any, function (req, res) {
   const code = certCodeKey(clean(req.query.code, 50));
   if (!code) return res.json({ ok: true, exists: false, state: "free" });
-  const row = db.prepare("SELECT status FROM certificates WHERE code=?").get(code);
+  const row = db.prepare("SELECT * FROM certificates WHERE code=?").get(code);
   let state = "free";
   if (row) state = row.status === "ordered" ? "available" : row.status;
-  res.json({ ok: true, exists: !!row, state: state });
+  const bal = row ? certBalance.info(row) : null;
+  res.json({ ok: true, exists: !!row, state: state,
+    balance: bal && bal.partial ? { total: row.amount, left: bal.left } : null });
 });
 
 /* Ручне додавання сертифіката — напр. продали офлайн, не через форму
@@ -3940,7 +3948,7 @@ router.get("/certificates", any, function (req, res) {
   sql += " ORDER BY created_at DESC LIMIT 300";
   const stmt = db.prepare(sql);
   const since = db.prepare("SELECT value FROM app_settings WHERE key='cert_send_since'").get();
-  res.json({ ok: true, certificates: stmt.all.apply(stmt, args), send_since: since ? Number(since.value) : 0 });
+  res.json({ ok: true, certificates: stmt.all.apply(stmt, args).map(function (c) { return Object.assign(c, certBalance.info(c)); }), send_since: since ? Number(since.value) : 0 });
 });
 
 /* Записати в журнал номер сертифіката, яким клієнт розрахувався за
@@ -3964,12 +3972,26 @@ router.post("/certificates/log", any, function (req, res) {
     : (db.prepare("SELECT name FROM masters WHERE id=?").get(req.session.masterId) || {}).name || "майстер";
   const now = Date.now();
   try {
-    const existing = db.prepare("SELECT id, status FROM certificates WHERE code=?").get(code);
+    const existing = db.prepare("SELECT * FROM certificates WHERE code=?").get(code);
     if (existing) {
       // Замовлення з сайту (ще не використане) — позначаємо використаним
       // саме цей рядок, а не заводимо дублікат номера.
       if (existing.status !== "ordered") {
         return res.status(409).json({ ok: false, error: existing.status === "used" ? "used" : "cancelled" });
+      }
+      // На суму: списуємо лише вартість візиту (або вказану суму), решта лишається
+      const bal = certBalance.info(existing);
+      if (bal.partial) {
+        const given = String(b.amount == null ? "" : b.amount).trim();
+        const sum = given ? Math.round(parseFloat(given.replace(",", ".")) * 100) : Math.min((a && a.price) || 0, bal.left);
+        if (!(sum > 0)) return res.status(400).json({ ok: false, error: "bad amount" });
+        if (sum > bal.left) return res.status(409).json({ ok: false, error: "balance", left: bal.left });
+        if (appointmentId && db.prepare("SELECT 1 FROM certificate_uses WHERE cert_id=? AND appointment_id=?").get(existing.id, appointmentId)) {
+          return res.status(409).json({ ok: false, error: "already" });
+        }
+        certBalance.spend(existing, appointmentId, sum, who);
+        require("./cert-cards").logEvent(existing.id, "Списано " + sum / 100 + " грн, залишок " + (bal.left - sum) / 100 + " грн", who);
+        return res.json({ ok: true, id: existing.id, code: code, spent: sum, left: bal.left - sum });
       }
       db.prepare(
         "UPDATE certificates SET status='used', used_at=?, used_by_appointment_id=?, used_note=? WHERE id=?"
@@ -4012,6 +4034,19 @@ router.get("/certificates/:id(\\d+)/payment-text", owner, function (req, res) {
   res.json({ ok: true, configured: true, text: text });
 });
 
+/* Виправити списану суму (власник): помилились або старий запис списали цілком */
+router.post("/certificates/:id(\\d+)/fix-use", owner, function (req, res) {
+  const c = db.prepare("SELECT * FROM certificates WHERE id=?").get(parseInt(req.params.id, 10));
+  if (!c) return res.status(404).json({ ok: false, error: "not found" });
+  const b = req.body || {};
+  const sum = Math.round(parseFloat(String(b.amount).replace(",", ".")) * 100);
+  if (!(sum >= 0)) return res.status(400).json({ ok: false, error: "bad amount" });
+  const r = certBalance.fix(c, parseInt(b.use_id, 10) || null, sum);
+  if (r.error) return res.status(r.error === "balance" ? 409 : 404).json({ ok: false, error: r.error, left: r.left });
+  require("./cert-cards").logEvent(c.id, "Виправлено списання: " + sum / 100 + " грн", sessionWho(req.session));
+  res.json({ ok: true });
+});
+
 router.patch("/certificates/:id", owner, function (req, res) {
   const id = parseInt(req.params.id, 10);
   const c = db.prepare("SELECT * FROM certificates WHERE id=?").get(id);
@@ -4028,7 +4063,12 @@ router.patch("/certificates/:id", owner, function (req, res) {
   if (b.amount !== undefined) { sets.push("amount=?"); args.push(Math.max(0, Math.round((parseFloat(b.amount) || 0) * 100))); }
   if (!sets.length) return res.json({ ok: true });
   args.push(id);
+  const spent = certBalance.spentOf(id);
+  if (b.amount !== undefined && spent > Math.round((parseFloat(b.amount) || 0) * 100)) {
+    return res.status(409).json({ ok: false, error: "сума менша за вже списану (" + spent / 100 + " грн)" });
+  }
   db.prepare("UPDATE certificates SET " + sets.join(", ") + " WHERE id=?").run(...args);
+  if (spent) certBalance.recompute(id);
   /* Змінили те, що надруковано на готовому сертифікаті, — його треба сформувати заново. */
   if (c.card_json) {
     const n = db.prepare("SELECT * FROM certificates WHERE id=?").get(id);

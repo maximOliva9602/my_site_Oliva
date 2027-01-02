@@ -110,11 +110,32 @@
      нема попередження; available — замовлення з сайту на цей номер,
      ще не використане, можна прийняти (зелена галочка); used/cancelled
      — прийняти не можна (червоне попередження). */
-  function certStateHtml(state) {
+  function certStateHtml(state, balance) {
+    if (state === "available" && balance) return { css: "color:#2e7d32;", text: "✓ Сертифікат на суму: залишок " + money(balance.left) + (balance.left < balance.total ? " із " + money(balance.total) : "") };
     if (state === "available") return { css: "color:#2e7d32;", text: "✓ Сертифікат знайдено — ще не використаний, можна прийняти" };
     if (state === "used") return { css: "color:var(--err);", text: "⚠ Цей сертифікат уже використано раніше" };
     if (state === "cancelled") return { css: "color:var(--err);", text: "⚠ Цей сертифікат скасовано" };
     return null;
+  }
+  /* Поле «скільки списати» — лише для сертифікатів на суму */
+  function certSumRow(id) {
+    return '<div id="' + id + 'Row" style="display:none;margin-top:6px;"><label style="display:block;font-size:.78rem;">Списати з сертифіката, грн</label>' +
+      '<input type="number" id="' + id + '" min="1" step="1" inputmode="numeric" placeholder="Порожньо — вартість візиту"></div>';
+  }
+  function certSumSync(id, res) {
+    var row = $(id + "Row"); if (!row) return;
+    var on = !!(res && res.j && res.j.state === "available" && res.j.balance);
+    row.style.display = on ? "block" : "none";
+    if (!on) $(id).value = "";
+  }
+  function certLogError(j) {
+    var e = j && j.error;
+    if (e === "balance") return "на сертифікаті лишилось лише " + money(j.left);
+    if (e === "already") return "за цей візит уже списано з цього сертифіката";
+    if (e === "bad amount") return "впишіть суму, яку списати";
+    if (e === "cancelled") return "сертифікат скасовано, прийняти не можна";
+    if (e === "used") return "сертифікат уже використано раніше";
+    return "не вдалося зберегти";
   }
   function todayStr() { return new Date().toISOString().slice(0, 10); }
   /* Підпис клієнта в списках. visit_count — це ЗАВЕРШЕНІ візити, тож у
@@ -2587,13 +2608,14 @@
       extrasHtml +
       (a.comment ? '<div class="sub" style="margin-top:8px;">💬 ' + a.comment + '</div>' : '') +
       (a.cert_code
-        ? '<div class="sub" style="margin-top:6px;">🎁 Оплачено сертифікатом № ' + a.cert_code + '</div>'
+        ? '<div class="sub" style="margin-top:6px;">🎁 Оплачено сертифікатом № ' + a.cert_code +
+            (a.cert_spent ? " · списано " + money(a.cert_spent) + ", залишок " + (a.cert_left > 0 ? money(a.cert_left) : "0 грн") : "") + '</div>'
         : '<div style="margin-top:10px;">' +
             '<div style="display:flex;gap:6px;">' +
               '<input type="text" id="dCertCode" placeholder="№ сертифіката (якщо оплата сертифікатом)" style="flex:1;font-size:.82rem;">' +
               '<button class="btn btn-ghost btn-sm" id="dCertSave" style="white-space:nowrap;">Зберегти</button>' +
             '</div>' +
-            '<div id="dCertWarn" style="display:none;font-size:.78rem;margin-top:4px;"></div>' +
+            '<div id="dCertWarn" style="display:none;font-size:.78rem;margin-top:4px;"></div>' + certSumRow("dCertSum") +
           '</div>') +
       '<div style="margin-top:14px;"><span class="badge b-' + a.status + '">' + (STATUS_LABEL[a.status]||a.status) + '</span></div>' +
       (isPair ? '<div style="margin-top:14px;padding:10px 12px;background:rgba(217,185,120,0.08);border:1px solid rgba(217,185,120,0.25);border-radius:10px;">' +
@@ -3063,12 +3085,13 @@
       $("dCertCode").addEventListener("input", function() {
         var code = this.value.trim();
         clearTimeout(dCertCheckT);
-        $("dCertWarn").style.display = "none";
+        $("dCertWarn").style.display = "none"; certSumSync("dCertSum");
         if (!code) return;
         dCertCheckT = setTimeout(function() {
           api("GET", "/api/crm/certificates/exists?code=" + encodeURIComponent(code)).then(function(res) {
             if (!$("dCertCode") || $("dCertCode").value.trim() !== code) return;
-            var info = res.j && certStateHtml(res.j.state);
+            var info = res.j && certStateHtml(res.j.state, res.j.balance);
+            certSumSync("dCertSum", res);
             var warn = $("dCertWarn");
             if (info) { warn.style.cssText = "display:block;font-size:.78rem;margin-top:4px;" + info.css; warn.textContent = info.text; }
             else { warn.style.display = "none"; }
@@ -3080,17 +3103,15 @@
       var code = $("dCertCode").value.trim();
       if (!code) return;
       $("dCertSave").disabled = true;
-      api("POST", "/api/crm/certificates/log", { code: code, appointment_id: a.id }).then(function(res) {
+      api("POST", "/api/crm/certificates/log", { code: code, appointment_id: a.id, amount: $("dCertSum").value.trim() }).then(function(res) {
         $("dCertSave").disabled = false;
         if (res.j && res.j.ok) {
-          a.cert_code = code;
+          a.cert_code = res.j.code || code; a.cert_spent = res.j.spent; a.cert_left = res.j.left;
           closeModal();
           apptDetailModal(a);
           if (window.__reloadAppts) window.__reloadAppts();
-        } else if (res.code === 409) {
-          alert(res.j && res.j.error === "cancelled" ? "Цей сертифікат скасовано — прийняти не можна." : "Цей сертифікат уже використано раніше.");
         } else {
-          alert("Не вдалося зберегти номер сертифіката.");
+          alert("Сертифікат № " + code + ": " + certLogError(res.j) + ".");
         }
       });
     });
@@ -3708,7 +3729,7 @@
 
       '<label style="margin-top:10px;display:block;">№ подарункового сертифіката <span style="color:var(--text-dim);font-weight:400;">(якщо клієнт платить сертифікатом)</span></label>' +
       '<input type="text" id="mCertCode" placeholder="Порядковий номер із сертифіката" maxlength="50">' +
-      '<div id="mCertWarn" style="display:none;font-size:.78rem;margin-top:4px;"></div>' +
+      '<div id="mCertWarn" style="display:none;font-size:.78rem;margin-top:4px;"></div>' + certSumRow("mCertSum") +
 
       '<label style="margin-top:10px;display:block;">Коментар</label><textarea id="mComment" maxlength="500"></textarea>' +
       '<label>Колір маркеру</label><div id="mMarkerWrap"></div>' +
@@ -3862,12 +3883,13 @@
     $("mCertCode").addEventListener("input", function() {
       var code = this.value.trim();
       clearTimeout(mCertCheckT);
-      $("mCertWarn").style.display = "none";
+      $("mCertWarn").style.display = "none"; certSumSync("mCertSum");
       if (!code) return;
       mCertCheckT = setTimeout(function() {
         api("GET", "/api/crm/certificates/exists?code=" + encodeURIComponent(code)).then(function(res) {
           if ($("mCertCode").value.trim() !== code) return;
-          var info = res.j && certStateHtml(res.j.state);
+          var info = res.j && certStateHtml(res.j.state, res.j.balance);
+          certSumSync("mCertSum", res);
           var warn = $("mCertWarn");
           if (info) { warn.style.cssText = "display:block;font-size:.78rem;margin-top:4px;" + info.css; warn.textContent = info.text; }
           else { warn.style.display = "none"; }
@@ -4444,7 +4466,7 @@
         name = lastName ? firstName + " " + lastName : firstName;
       }
       if (!name) { err.textContent = "Оберіть або введіть клієнта"; return; }
-      var certCode = $("mCertCode").value.trim();
+      var certCode = $("mCertCode").value.trim(), certSum = $("mCertSum").value.trim();
       var url = ME.role === "owner" ? "/api/crm/appointments" : "/api/crm/me/appointments";
       var extras = selectedServices.slice(1);
       saveBtn.disabled = true;
@@ -4486,11 +4508,10 @@
         // майстер зайшов у картку й виправив номер вручну.
         function done() {
           if (certCode && appointmentId) {
-            api("POST", "/api/crm/certificates/log", { code: certCode, appointment_id: appointmentId })
+            api("POST", "/api/crm/certificates/log", { code: certCode, appointment_id: appointmentId, amount: certSum })
               .then(function(res) {
-                if (res.code === 409) {
-                  var reason = res.j && res.j.error === "cancelled" ? "скасований" : "уже використаний раніше";
-                  alert("Запис створено, але сертифікат № " + certCode + " — " + reason + ". Перевірте номер і за потреби виправте його в картці запису.");
+                if (!(res.j && res.j.ok)) {
+                  alert("Запис створено, але сертифікат № " + certCode + ": " + certLogError(res.j) + ". Перевірте номер і за потреби виправте його в картці запису.");
                 }
                 afterDone();
               }).catch(afterDone);
@@ -4832,7 +4853,7 @@
   /* Електронний, ще не надісланий: замовлений після появи функції або вже сформований */
   var certSendSince = 0;
   function certToSend(c) {
-    if (c.status !== "ordered" || c.sent_at) return false;
+    if (c.status !== "ordered" || c.sent_at || c.spent > 0) return false;
     return !!c.card_img || (c.cert_type === "Електронний" && c.delivery !== "Отримаю у студії" && c.created_at >= certSendSince);
   }
   function certSource(c) {
@@ -5386,6 +5407,7 @@
       '<option value="">Усі</option>' +
       '<option value="ordered">Ще не використані</option>' +
       '<option value="tosend">📨 Треба надіслати</option>' +
+      '<option value="partial">◐ Із залишком, частково використані</option>' +
       '<option value="expired">⏰ Прострочені, не використані</option>' +
       '<option value="src:site">🌐 Замовлені на сайті</option>' +
       '<option value="src:studio">🏬 Оформлені в студії</option>' +
@@ -5451,6 +5473,7 @@
 
         var sel = statusSel.value;
         var certs = !sel ? all : all.filter(function(c) {
+          if (sel === "partial") return c.status === "ordered" && c.spent > 0;
           if (sel === "expired") return certExpired(c);
           if (sel === "tosend") return certToSend(c);
           return sel.indexOf("src:") === 0 ? certSource(c) === sel.slice(4) : c.status === sel;
@@ -5517,6 +5540,30 @@
       });
     }
 
+    /* Списання із сертифіката на суму: що, коли, залишок; власник може виправити суму */
+    function certUsesBlock(c, info) {
+      var box = el("div"); box.style.cssText = "margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;";
+      box.appendChild(el("div", "sub", "Номінал " + money(c.amount) + " · списано " + money(c.spent) + " · залишок " + (c.left > 0 ? money(c.left) : "0 грн")));
+      var list = c.uses.length ? c.uses : [{ id: null, amount: c.amount, at: c.used_at, who: c.used_note }];
+      list.forEach(function(u) {
+        var line = el("div", "sub");
+        line.textContent = "− " + money(u.amount) + " · " + ddmm(u.date || ymdLocal(u.at || c.created_at)) + (u.service_name ? " · " + u.service_name : "") + (u.who ? " · " + u.who : "");
+        if (ME.role === "owner") {
+          var fix = el("button", "btn btn-sm btn-ghost", "Виправити суму"); fix.type = "button"; fix.style.cssText = "margin:4px 0 0;display:block;";
+          fix.addEventListener("click", function() {
+            var v = prompt("Скільки насправді списати, грн? (0 — прибрати це списання)", String(u.amount / 100));
+            if (v === null || !v.trim()) return;
+            api("POST", "/api/crm/certificates/" + c.id + "/fix-use", { use_id: u.id, amount: v.trim() }).then(function(res) {
+              if (res.j && res.j.ok) load(); else alert("Не збережено: " + certLogError(res.j) + ".");
+            });
+          });
+          line.appendChild(fix);
+        }
+        box.appendChild(line);
+      });
+      info.appendChild(box);
+    }
+
     function certCard(c) {
       var item = el("div", "item");
       var row = el("div", "row1");
@@ -5535,6 +5582,7 @@
         if (c.sent_at) titleRow.appendChild(el("span", "badge b-completed", "✅ надіслано " + ddmm(ymdLocal(c.sent_at))));
         else if (certToSend(c)) titleRow.appendChild(el("span", "badge", "📨 треба надіслати" + (c.send_on ? " " + ddmm(c.send_on) : "")));
       }
+      if (c.status === "ordered" && c.spent > 0) titleRow.appendChild(el("span", "badge b-completed", "◐ залишок " + money(c.left)));
       if (certExpired(c)) titleRow.appendChild(el("span", "badge", "⏰ прострочений " + ddmm(ymdLocal(c.expires_at))));
       /* у відпрацьованих/скасованих статус займає мітку — джерело показуємо поруч */
       if (c.status !== "ordered" && src) titleRow.appendChild(el("span", "badge", src === "site" ? "🌐 з сайту" : "🏬 зі студії"));
@@ -5561,13 +5609,14 @@
         if (c.created_by) subLines.push("Створив запис: " + c.created_by);
       }
       subLines.forEach(function(line) { info.appendChild(el("div", "sub", line)); });
+      if (c.partial && c.spent > 0) certUsesBlock(c, info);
       row.appendChild(info); row.appendChild(el("span", "sp"));
 
       // Видалення — лише власнику (бекенд і так це вимагає); майстру
       // кнопка, що завжди відповість 403, лише плутала б.
       if (ME.role === "owner") {
         var acts = el("div", "acts");
-        if (c.status === "ordered" && certSource(c) === "site") {
+        if (c.status === "ordered" && certSource(c) === "site" && !c.spent) {
           var payBtn = el("button", "btn btn-sm btn-ghost", "💳 Реквізити");
           payBtn.addEventListener("click", function() { certPayPanel(c, item, payBtn); });
           acts.appendChild(payBtn);
