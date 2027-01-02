@@ -608,6 +608,12 @@
       <div class="field-error err-contact" data-i18n="cert.errContact">Вкажіть, куди надіслати сертифікат</div>
     </div>
 
+    <!-- БАЖАНА ДАТА НАДСИЛАННЯ (електронний) -->
+    <div class="form-group" id="fg-send-on" style="display:none">
+      <label for="inp-send-on" data-i18n="cert.labelSendOn">Коли надіслати (необов'язково)</label>
+      <input type="date" id="inp-send-on" />
+    </div>
+
     <!-- ЛОКАЦІЯ СТУДІЇ (тільки коли "Отримаю у студії" і філій більше однієї) -->
     <div class="form-group" id="fg-branch" style="display:none">
       <label data-i18n="cert.labelBranch">У якій студії заберете? *</label>
@@ -633,8 +639,13 @@
     </div>
 
     <div class="form-group">
-      <label for="inp-wishes" data-i18n="cert.labelWishes">Побажання до сертифіката</label>
-      <textarea id="inp-wishes" placeholder="Підпис, побажання, особливі деталі оформлення…" data-i18n-placeholder="cert.phWishes"></textarea>
+      <label for="inp-greeting" data-i18n="cert.labelGreeting">Привітання на сертифікаті (необов'язково)</label>
+      <textarea id="inp-greeting" maxlength="160" placeholder="Цей текст буде на самому сертифікаті, до 160 символів" data-i18n-placeholder="cert.phGreeting"></textarea>
+    </div>
+
+    <div class="form-group">
+      <label for="inp-wishes" data-i18n="cert.labelWishes">Коментар для студії (необов'язково)</label>
+      <textarea id="inp-wishes" maxlength="500" placeholder="Деталі для нас, на сертифікаті їх не буде" data-i18n-placeholder="cert.phWishes"></textarea>
     </div>
 
     <button type="submit" class="btn-submit" id="submitBtn" data-i18n="cert.submit">🎁 Замовити сертифікат</button>
@@ -1626,6 +1637,8 @@
       document.getElementById('fg-delivery').classList.remove('invalid');
 
       var isContact = (val === 'Месенджер' || val === 'E-mail');
+      document.getElementById('fg-send-on').style.display = isContact ? 'block' : 'none';
+      if (!isContact) document.getElementById('inp-send-on').value = '';
       if (!isContact) { fgAddress.classList.remove('contact-mode'); inpAddress.type = 'text'; inpAddress.removeAttribute('autocomplete'); }
       // Перемкнулись між видами (контакт ↔ адреса ↔ студія, або месенджер ↔ e-mail) —
       // старий текст не підходить. НП ↔ Таксі лишаємо як було (обидва — адреса).
@@ -1718,6 +1731,8 @@
     return missing;
   }
 
+  (function(){ var n = new Date(); document.getElementById('inp-send-on').min = new Date(n - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })();
+
   /* ── САБМІТ ── */
   form.addEventListener('submit', function(e){
     e.preventDefault();
@@ -1746,6 +1761,8 @@
         delivery:  inpDelivery.value,
         address:   inpDelivery.value === 'Отримаю у студії' ? inpBranch.value : inpAddress.value.trim(),
         wishes:    document.getElementById('inp-wishes').value.trim(),
+        greeting:  document.getElementById('inp-greeting').value.trim(),
+        sendOn:    document.getElementById('inp-send-on').value,
         totalPrice: (activeVariant ? activeVariant.price : 0) + (activeVariant2 ? activeVariant2.price : 0) + (inpCertType.value === 'Паперовий' ? 150 : 0),
         promo: certPromo && !promoTotal().below ? certPromo.code : '',
       })
@@ -1886,7 +1903,7 @@
   });
 </script>
 
-<script src="assets/js/i18n.js?v=13"></script>
+<script src="assets/js/i18n.js?v=14"></script>
 <script>
   // ── Lang switch buttons ───────────────────────────────────
   var langSwitch = document.getElementById('langSwitch');

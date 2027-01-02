@@ -4829,6 +4829,12 @@
   /* Звідки сертифікат: замовлення з сайту, оформлення персоналом чи невідомо (старі записи) */
   /* Не використаний, а термін дії (2 місяці з покупки) уже минув. */
   function certExpired(c) { return c.status === "ordered" && !!c.expires_at && c.expires_at < Date.now(); }
+  /* Електронний, ще не надісланий: замовлений після появи функції або вже сформований */
+  var certSendSince = 0;
+  function certToSend(c) {
+    if (c.status !== "ordered" || c.sent_at) return false;
+    return !!c.card_img || (c.cert_type === "Електронний" && c.delivery !== "Отримаю у студії" && c.created_at >= certSendSince);
+  }
   function certSource(c) {
     if (c.created_by === "Клієнт (замовлення на сайті)") return "site";
     return c.created_by ? "studio" : "";
@@ -4848,10 +4854,12 @@
         '<div><label>Тип</label><select id="caType"><option value="Паперовий">Паперовий</option><option value="Електронний">Електронний</option></select></div>' +
       '</div>' +
       '<label>Спосіб отримання</label>' +
-      '<select id="caDelivery"><option value="Отримаю у студії">Отримаю у студії</option><option value="Нова Пошта">Нова Пошта</option><option value="Таксі">Таксі</option></select>' +
-      '<div id="caAddressWrap" style="display:none;"><label>Адреса</label><input type="text" id="caAddress" maxlength="200"></div>' +
+      '<select id="caDelivery"><option value="Отримаю у студії">Отримаю у студії</option><option value="Нова Пошта">Нова Пошта</option><option value="Таксі">Таксі</option><option value="Месенджер">Месенджер</option><option value="E-mail">E-mail</option></select>' +
+      '<div id="caAddressWrap" style="display:none;"><label>Адреса / контакт отримувача</label><input type="text" id="caAddress" maxlength="200"></div>' +
       '<label>Студія <span style="color:var(--text-dim);font-weight:400;">(необов\'язково)</span></label><select id="caBranch"><option value="">— не вказано —</option></select>' +
-      '<label>Побажання</label><textarea id="caWishes" maxlength="500"></textarea>' +
+      '<label>Привітання на сертифікаті</label><textarea id="caGreeting" maxlength="300"></textarea>' +
+      '<label>Службовий коментар</label><textarea id="caWishes" maxlength="500"></textarea>' +
+      '<label>Коли надіслати</label><input type="date" id="caSendOn">' +
       '<div class="err" id="caErr"></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="caCancel">Скасувати</button><button class="btn btn-primary" id="caSave">Додати</button></div>'
     );
@@ -4880,6 +4888,8 @@
         address: $("caAddress") ? $("caAddress").value.trim() : "",
         branch: $("caBranch") ? $("caBranch").value : "",
         wishes: $("caWishes").value.trim(),
+        greeting: $("caGreeting").value.trim(),
+        send_on: $("caSendOn").value,
       }).then(function(res) {
         $("caSave").disabled = false;
         if (res.j && res.j.ok) { closeModal(); onDone(); }
@@ -4911,7 +4921,9 @@
       '<label>Спосіб отримання</label><select id="ceDelivery"><option value=""></option>' + opts(deliveries, c.delivery) + '</select>' +
       '<label>Адреса / контакт для надсилання</label><input type="text" id="ceAddress" maxlength="200" value="' + esc(c.address) + '">' +
       '<label>Студія</label><select id="ceBranch"><option value="">— не вказано —</option></select>' +
-      '<label>Коментар (побажання)</label><textarea id="ceWishes" maxlength="500" style="min-height:90px;">' + esc(c.wishes) + '</textarea>' +
+      '<label>Привітання на сертифікаті</label><textarea id="ceGreeting" maxlength="300" style="min-height:70px;">' + esc(c.greeting) + '</textarea>' +
+      '<label>Коли надіслати</label><input type="date" id="ceSendOn" value="' + esc(c.send_on) + '">' +
+      '<label>Службовий коментар</label><textarea id="ceWishes" maxlength="500" style="min-height:90px;">' + esc(c.wishes) + '</textarea>' +
       '<div class="err" id="ceErr"></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="ceCancel">Скасувати</button><button class="btn btn-primary" id="ceSave">Зберегти</button></div>'
     );
@@ -4932,7 +4944,8 @@
         buyer_name: $("ceBuyer").value.trim(), buyer_phone: $("cePhone").value.trim(),
         recipient: $("ceRecipient").value.trim(), service_label: $("ceService").value.trim(),
         amount: $("ceAmount").value, cert_type: $("ceType").value, delivery: $("ceDelivery").value,
-        address: $("ceAddress").value.trim(), branch: $("ceBranch").value, wishes: $("ceWishes").value.trim()
+        address: $("ceAddress").value.trim(), branch: $("ceBranch").value, wishes: $("ceWishes").value.trim(),
+        greeting: $("ceGreeting").value.trim(), send_on: $("ceSendOn").value
       }).then(function(res) {
         $("ceSave").disabled = false;
         if (res.j && res.j.ok) { closeModal(); onDone(); }
@@ -5372,6 +5385,7 @@
     statusSel.innerHTML =
       '<option value="">Усі</option>' +
       '<option value="ordered">Ще не використані</option>' +
+      '<option value="tosend">📨 Треба надіслати</option>' +
       '<option value="expired">⏰ Прострочені, не використані</option>' +
       '<option value="src:site">🌐 Замовлені на сайті</option>' +
       '<option value="src:studio">🏬 Оформлені в студії</option>' +
@@ -5400,6 +5414,7 @@
       var url = "/api/crm/certificates" + (q.value.trim() ? "?q=" + encodeURIComponent(q.value.trim()) : "");
       api("GET", url).then(function(res) {
         var all = (res.j && res.j.certificates) || [];
+        certSendSince = (res.j && res.j.send_since) || 0;
         // Аналітика — лише власнику: майстру число "скільки всього продано"
         // на кожній студії/зміні не потрібне, а власнику важливе для обліку.
         if (ME.role === "owner") {
@@ -5437,6 +5452,7 @@
         var sel = statusSel.value;
         var certs = !sel ? all : all.filter(function(c) {
           if (sel === "expired") return certExpired(c);
+          if (sel === "tosend") return certToSend(c);
           return sel.indexOf("src:") === 0 ? certSource(c) === sel.slice(4) : c.status === sel;
         });
         listEl.innerHTML = "";
@@ -5514,6 +5530,11 @@
         ? (src === "site" ? "🌐 Замовлено на сайті" : src === "studio" ? "🏬 Оформлено в студії" : "Не використаний")
         : (CERT_STATUS_LABEL[c.status] || c.status);
       titleRow.appendChild(el("span", "badge " + (CERT_STATUS_CLASS[c.status] || ""), label));
+      if (c.status === "ordered") {
+        if (c.card_img) titleRow.appendChild(el("span", "badge", c.card_json ? "🖼 сформовано" : "🔄 сформувати заново"));
+        if (c.sent_at) titleRow.appendChild(el("span", "badge b-completed", "✅ надіслано " + ddmm(ymdLocal(c.sent_at))));
+        else if (certToSend(c)) titleRow.appendChild(el("span", "badge", "📨 треба надіслати" + (c.send_on ? " " + ddmm(c.send_on) : "")));
+      }
       if (certExpired(c)) titleRow.appendChild(el("span", "badge", "⏰ прострочений " + ddmm(ymdLocal(c.expires_at))));
       /* у відпрацьованих/скасованих статус займає мітку — джерело показуємо поруч */
       if (c.status !== "ordered" && src) titleRow.appendChild(el("span", "badge", src === "site" ? "🌐 з сайту" : "🏬 зі студії"));
@@ -5527,6 +5548,7 @@
         if (c.amount) subLines.push(money(c.amount));
         var typeLine = [c.cert_type, c.delivery].filter(Boolean).join(" · ") + (c.address ? " — " + c.address : "");
         if (typeLine) subLines.push(typeLine);
+        if (c.greeting) subLines.push("💌 " + c.greeting);
         if (c.wishes) subLines.push("💬 " + c.wishes);
         if (c.promo) subLines.push("🏷 Промокод: " + c.promo);
         if (c.branch) subLines.push("📍 Студія: " + c.branch);
@@ -5549,6 +5571,13 @@
           var payBtn = el("button", "btn btn-sm btn-ghost", "💳 Реквізити");
           payBtn.addEventListener("click", function() { certPayPanel(c, item, payBtn); });
           acts.appendChild(payBtn);
+        }
+        if (c.status === "ordered") {
+          var mkBtn = el("button", "btn btn-sm btn-primary", c.card_img ? "🎁 Сертифікат" : "🎁 Сформувати сертифікат");
+          mkBtn.addEventListener("click", function() {
+            window.OlivaCert.open(c, { api: api, openModal: openModal, closeModal: closeModal, onDone: load });
+          });
+          acts.appendChild(mkBtn);
         }
         var editBtn = el("button", "btn btn-sm btn-ghost", "Редагувати");
         editBtn.addEventListener("click", function() { certEditModal(c, load); });

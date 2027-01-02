@@ -3849,8 +3849,18 @@ router.delete("/hero-media/:kind", owner, function (req, res) {
      available — є замовлення з сайту на цей номер, ще не використане — можна прийняти
      used      — уже використаний раніше, прийняти не можна
      cancelled — скасований, прийняти не можна */
+/* На електронному бланку перед номером стоїть серія (КМ/КТМ/КЕ), у базі — лише
+   номер. «КЕ-1097» з бланка має знайти сертифікат 1097, а не створити другий.
+   Точний збіг (паперовий бланк зі своєю серією) має перевагу. */
+function certCodeKey(code) {
+  const hasCode = db.prepare("SELECT 1 FROM certificates WHERE code=?");
+  if (!code || hasCode.get(code)) return code;
+  const m = /^(?:[кk][тt]?[мm]|[кk][еe])[\s\-–—]*(\d+)$/i.exec(code);
+  return m && hasCode.get(m[1]) ? m[1] : code;
+}
+
 router.get("/certificates/exists", any, function (req, res) {
-  const code = clean(req.query.code, 50);
+  const code = certCodeKey(clean(req.query.code, 50));
   if (!code) return res.json({ ok: true, exists: false, state: "free" });
   const row = db.prepare("SELECT status FROM certificates WHERE code=?").get(code);
   let state = "free";
@@ -3865,7 +3875,7 @@ router.get("/certificates/exists", any, function (req, res) {
    майстер міг просто не мати цієї інформації. */
 router.post("/certificates", any, function (req, res) {
   const b = req.body || {};
-  const code = clean(b.code, 50);
+  const code = certCodeKey(clean(b.code, 50));
   if (!code) return res.status(400).json({ ok: false, error: "code required" });
   const buyerName = clean(b.buyer_name, 100) || "—";
   const buyerPhone = clean(b.buyer_phone, 30);
@@ -3876,6 +3886,8 @@ router.post("/certificates", any, function (req, res) {
   const delivery = clean(b.delivery, 50) || null;
   const address = clean(b.address, 200) || null;
   const wishes = clean(b.wishes, 500) || null;
+  const greeting = clean(b.greeting, 300) || null;
+  const sendOn = tz.isDate(b.send_on) ? b.send_on : null;
   const branch = clean(b.branch, 200) || null;
   const now = Date.now();
   const TWO_MONTHS_MS = 61 * 24 * 60 * 60 * 1000;
@@ -3883,9 +3895,9 @@ router.post("/certificates", any, function (req, res) {
     const txn = db.transaction(function () {
       db.prepare(
         `INSERT INTO certificates
-           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by)
-         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?)`
-      ).run(code, buyerName, buyerPhone, recipient, serviceLabel, amount, certType, delivery, address, wishes, now, now + TWO_MONTHS_MS, branch, sessionWho(req.session));
+           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by, greeting, send_on)
+         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?, ?, ?)`
+      ).run(code, buyerName, buyerPhone, recipient, serviceLabel, amount, certType, delivery, address, wishes, now, now + TWO_MONTHS_MS, branch, sessionWho(req.session), greeting, sendOn);
     });
     txn();
     res.json({ ok: true, code: code });
@@ -3917,7 +3929,7 @@ router.put("/site-popup", owner, function (req, res) {
 });
 
 router.get("/certificates", any, function (req, res) {
-  const q = clean(req.query.q, 100);
+  const q = certCodeKey(clean(req.query.q, 100));
   let sql = "SELECT * FROM certificates WHERE 1=1";
   const args = [];
   if (q) {
@@ -3927,7 +3939,8 @@ router.get("/certificates", any, function (req, res) {
   }
   sql += " ORDER BY created_at DESC LIMIT 300";
   const stmt = db.prepare(sql);
-  res.json({ ok: true, certificates: stmt.all.apply(stmt, args) });
+  const since = db.prepare("SELECT value FROM app_settings WHERE key='cert_send_since'").get();
+  res.json({ ok: true, certificates: stmt.all.apply(stmt, args), send_since: since ? Number(since.value) : 0 });
 });
 
 /* Записати в журнал номер сертифіката, яким клієнт розрахувався за
@@ -3935,7 +3948,7 @@ router.get("/certificates", any, function (req, res) {
    майстру не треба нічого вводити, крім номера. */
 router.post("/certificates/log", any, function (req, res) {
   const b = req.body || {};
-  const code = clean(b.code, 50);
+  const code = certCodeKey(clean(b.code, 50));
   const appointmentId = parseInt(b.appointment_id, 10) || null;
   if (!code) return res.status(400).json({ ok: false, error: "code required" });
 
@@ -3987,6 +4000,8 @@ router.post("/certificates/log", any, function (req, res) {
   }
 });
 
+require("./cert-cards").mount(router, owner, sessionWho);
+
 /* Редагування сертифіката (власник): контакти, послуга, сума, спосіб отримання, студія,
    коментар (побажання). Оновлюються лише передані поля. */
 router.get("/certificates/:id(\\d+)/payment-text", owner, function (req, res) {
@@ -3999,7 +4014,7 @@ router.get("/certificates/:id(\\d+)/payment-text", owner, function (req, res) {
 
 router.patch("/certificates/:id", owner, function (req, res) {
   const id = parseInt(req.params.id, 10);
-  const c = db.prepare("SELECT id FROM certificates WHERE id=?").get(id);
+  const c = db.prepare("SELECT * FROM certificates WHERE id=?").get(id);
   if (!c) return res.status(404).json({ ok: false, error: "not found" });
   const b = req.body || {};
   const sets = [], args = [];
@@ -4008,16 +4023,29 @@ router.patch("/certificates/:id", owner, function (req, res) {
   str("buyer_phone", "buyer_phone", 30); str("recipient", "recipient", 100);
   str("service_label", "service_label", 200); str("cert_type", "cert_type", 30); str("delivery", "delivery", 50);
   str("address", "address", 200); str("wishes", "wishes", 500); str("branch", "branch", 200);
+  str("greeting", "greeting", 300);
+  if (b.send_on !== undefined) { sets.push("send_on=?"); args.push(tz.isDate(b.send_on) ? b.send_on : null); }
   if (b.amount !== undefined) { sets.push("amount=?"); args.push(Math.max(0, Math.round((parseFloat(b.amount) || 0) * 100))); }
   if (!sets.length) return res.json({ ok: true });
   args.push(id);
   db.prepare("UPDATE certificates SET " + sets.join(", ") + " WHERE id=?").run(...args);
+  /* Змінили те, що надруковано на готовому сертифікаті, — його треба сформувати заново. */
+  if (c.card_json) {
+    const n = db.prepare("SELECT * FROM certificates WHERE id=?").get(id);
+    if (["service_label", "recipient", "greeting"].some(function (k) { return (n[k] || "") !== (c[k] || ""); })) {
+      db.prepare("UPDATE certificates SET card_json=NULL, sent_at=NULL WHERE id=?").run(id);
+      require("./cert-cards").logEvent(id, "Дані замовлення змінено, сертифікат треба сформувати заново", sessionWho(req.session));
+    }
+  }
   res.json({ ok: true });
 });
 
 /* Прибрати помилковий запис у журналі — власник. */
 router.delete("/certificates/:id", owner, function (req, res) {
-  db.prepare("DELETE FROM certificates WHERE id=?").run(parseInt(req.params.id, 10));
+  const id = parseInt(req.params.id, 10);
+  const c = db.prepare("SELECT card_img FROM certificates WHERE id=?").get(id);
+  db.prepare("DELETE FROM certificates WHERE id=?").run(id);
+  if (c) require("./cert-cards").removeFile(c.card_img);
   res.json({ ok: true });
 });
 

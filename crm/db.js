@@ -925,6 +925,23 @@ try { db.exec("ALTER TABLE subscriptions ADD COLUMN created_by TEXT"); } catch (
    у загальному полі «адреса», а автор не зберігався взагалі. */
 try { db.exec("ALTER TABLE certificates ADD COLUMN branch TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE certificates ADD COLUMN created_by TEXT"); } catch (e) {}
+/* Електронний сертифікат: привітання на бланку (wishes лишається службовим
+   коментарем), бажана дата надсилання, готова картинка, позначка «надіслано». */
+["greeting TEXT", "send_on TEXT", "card_img TEXT", "card_json TEXT", "card_at INTEGER", "sent_at INTEGER", "sent_channel TEXT"].forEach(function (c) {
+  try { db.exec("ALTER TABLE certificates ADD COLUMN " + c); } catch (e) {}
+});
+db.exec(`CREATE TABLE IF NOT EXISTS certificate_events (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  cert_id INTEGER NOT NULL,
+  at      INTEGER NOT NULL,
+  action  TEXT NOT NULL,
+  who     TEXT,
+  FOREIGN KEY (cert_id) REFERENCES certificates(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_cert_events ON certificate_events(cert_id);`);
+/* Старі електронні сертифікати надсилали вручну поза CRM — у «Треба надіслати»
+   потрапляють лише замовлення, створені після появи цієї функції. */
+db.prepare("INSERT OR IGNORE INTO app_settings (key,value) VALUES ('cert_send_since',?)").run(String(Date.now()));
 try {
   // студія зі старих замовлень «Отримаю у студії» (адреса = обрана студія)
   db.prepare("UPDATE certificates SET branch=address WHERE (branch IS NULL OR branch='') AND delivery='Отримаю у студії' AND address IS NOT NULL AND address!=''").run();

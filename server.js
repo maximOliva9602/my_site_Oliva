@@ -554,6 +554,7 @@ app.post("/api/certificate", async function (req, res) {
   var delivery  = String(d.delivery  || "").slice(0, 50).trim();
   var address   = String(d.address   || "").slice(0, 200).trim();
   var wishes    = String(d.wishes    || "").slice(0, 500).trim();
+  var greeting  = String(d.greeting  || "").slice(0, 300).trim();
 
   if (!name || !phone || !recipient || !service || !price || !certType || !delivery) {
     return res.status(400).json({ ok: false, error: "missing fields" });
@@ -570,6 +571,9 @@ app.post("/api/certificate", async function (req, res) {
     }
   }
   var escTg = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  /* Бажана дата надсилання — лише для електронного, не в минулому */
+  var tzc = require("./crm/tz");
+  var sendOn = isDigitalDelivery && tzc.isDate(d.sendOn) && d.sendOn >= tzc.todayKyiv() ? d.sendOn : null;
 
   var deliveryLine = isDigitalDelivery
     ? `📨 <b>Надіслати електронно:</b> ${escTg(delivery)} — ${escTg(address)}`
@@ -624,8 +628,8 @@ app.post("/api/certificate", async function (req, res) {
       certCode = String(next);
       db.prepare(
         `INSERT INTO certificates
-           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by, promo)
-         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?, ?)`
+           (code, buyer_name, buyer_phone, recipient, service_label, amount, cert_type, delivery, address, wishes, status, created_at, expires_at, branch, created_by, promo, greeting, send_on)
+         VALUES (?,?,?,?,?,?,?,?,?,?, 'ordered', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         certCode, name, phone, recipient,
         service2 ? `${service} + ${service2}` : service,
@@ -634,7 +638,8 @@ app.post("/api/certificate", async function (req, res) {
         // студія: для «Отримаю у студії» адреса = обрана студія
         (delivery === "Отримаю у студії" && address) ? address : null,
         "Клієнт (замовлення на сайті)",
-        promo ? (promo.code + (promo.discount ? " −" + promo.discount + "%" : "") + (promo.bonus ? " · " + promo.bonus : "")) : null
+        promo ? (promo.code + (promo.discount ? " −" + promo.discount + "%" : "") + (promo.bonus ? " · " + promo.bonus : "")) : null,
+        greeting || null, sendOn
       );
       if (promo) require("./crm/promos").markUsed(promo.code);
     });
@@ -673,7 +678,9 @@ app.post("/api/certificate", async function (req, res) {
     `💰 <b>Вартість:</b> ${totalPrice}\n` +
     `📄 <b>Тип:</b> ${certType}\n` +
     deliveryLine + promoLine +
-    (wishes ? `\n📝 <b>Побажання:</b> ${wishes}` : "");
+    (sendOn ? `\n📅 <b>Надіслати:</b> ${sendOn.split("-").reverse().join(".")}` : "") +
+    (greeting ? `\n💌 <b>Привітання:</b> ${escTg(greeting)}` : "") +
+    (wishes ? `\n📝 <b>Коментар:</b> ${escTg(wishes)}` : "");
 
   try {
     await sendTelegram(text);
